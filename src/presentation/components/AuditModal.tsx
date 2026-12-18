@@ -1,12 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ClipboardCheck, Search, X } from 'lucide-react';
-import type { RegisterAuditInput } from '../../application/inventoryService';
+import { ClipboardCheck, Plus, Search, Trash2, X } from 'lucide-react';
+import type {
+  NewAuditConsumableInput,
+  NewAuditEquipmentInput,
+  RegisterAuditInput,
+} from '../../application/inventoryService';
 import type {
   AuditVerifiedCondition,
   Branch,
   BranchConsumableStock,
   ConsumableItem,
   EquipmentAsset,
+  EquipmentCondition,
   LocationType,
 } from '../../domain/entities';
 
@@ -22,6 +27,42 @@ interface AuditModalProps {
   onSubmit: (input: RegisterAuditInput) => void;
   onClose: () => void;
 }
+
+interface NewConsumableDraft {
+  name: string;
+  countedQuantity: string;
+  unit: string;
+  category: string;
+  code: string;
+  note: string;
+}
+
+interface NewEquipmentDraft {
+  name: string;
+  serialNumber: string;
+  brandModel: string;
+  category: string;
+  condition: EquipmentCondition;
+  note: string;
+}
+
+const EMPTY_CONSUMABLE_DRAFT: NewConsumableDraft = {
+  name: '',
+  countedQuantity: '1',
+  unit: 'unidad',
+  category: 'General',
+  code: '',
+  note: '',
+};
+
+const EMPTY_EQUIPMENT_DRAFT: NewEquipmentDraft = {
+  name: '',
+  serialNumber: '',
+  brandModel: '',
+  category: 'Equipos',
+  condition: 'OPERATIVO',
+  note: '',
+};
 
 export const AuditModal: React.FC<AuditModalProps> = ({
   branches,
@@ -55,6 +96,16 @@ export const AuditModal: React.FC<AuditModalProps> = ({
   const [eqStates, setEqStates] = useState<
     Record<string, { condition: AuditVerifiedCondition; present: boolean; note: string }>
   >({});
+
+  // Artículos nuevos (no pre-registrados) encontrados durante el levantamiento
+  const [newConsumables, setNewConsumables] = useState<NewAuditConsumableInput[]>([]);
+  const [showNewConsumableForm, setShowNewConsumableForm] = useState(false);
+  const [consumableDraft, setConsumableDraft] = useState<NewConsumableDraft>(EMPTY_CONSUMABLE_DRAFT);
+
+  const [newEquipments, setNewEquipments] = useState<NewAuditEquipmentInput[]>([]);
+  const [showNewEquipmentForm, setShowNewEquipmentForm] = useState(false);
+  const [equipmentDraft, setEquipmentDraft] = useState<NewEquipmentDraft>(EMPTY_EQUIPMENT_DRAFT);
+
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const relevantEquipments = useMemo(() => {
@@ -120,6 +171,56 @@ export const AuditModal: React.FC<AuditModalProps> = ({
     }
   };
 
+  const buildConsumableFromDraft = (draft: NewConsumableDraft): NewAuditConsumableInput | null => {
+    const cleanName = draft.name.trim();
+    if (!cleanName) return null;
+    return {
+      name: cleanName,
+      countedQuantity: Math.max(0, Number(draft.countedQuantity) || 0),
+      unit: draft.unit.trim() || 'unidad',
+      category: draft.category.trim() || 'General',
+      code: draft.code.trim() || undefined,
+      note: draft.note.trim() || undefined,
+    };
+  };
+
+  const buildEquipmentFromDraft = (draft: NewEquipmentDraft): NewAuditEquipmentInput | null => {
+    const cleanName = draft.name.trim();
+    if (!cleanName) return null;
+    return {
+      name: cleanName,
+      serialNumber: draft.serialNumber.trim() || undefined,
+      brandModel: draft.brandModel.trim() || undefined,
+      category: draft.category.trim() || 'Equipos',
+      condition: draft.condition,
+      note: draft.note.trim() || undefined,
+    };
+  };
+
+  const handleAddNewConsumable = () => {
+    const built = buildConsumableFromDraft(consumableDraft);
+    if (!built) {
+      setErrorMsg('Escribe el nombre del consumible nuevo para agregarlo.');
+      return;
+    }
+    setErrorMsg(null);
+    setNewConsumables((prev) => [...prev, built]);
+    setConsumableDraft(EMPTY_CONSUMABLE_DRAFT);
+    setShowNewConsumableForm(false);
+  };
+
+  const handleAddNewEquipment = () => {
+    const built = buildEquipmentFromDraft(equipmentDraft);
+    if (!built) {
+      setErrorMsg('Escribe el nombre del equipo nuevo para agregarlo.');
+      return;
+    }
+    setErrorMsg(null);
+    setNewEquipments((prev) => [...prev, built]);
+    setEquipmentDraft(EMPTY_EQUIPMENT_DRAFT);
+    setShowNewEquipmentForm(false);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -148,6 +249,22 @@ export const AuditModal: React.FC<AuditModalProps> = ({
         };
       });
 
+      const finalNewConsumables = [...newConsumables];
+      if (showNewConsumableForm) {
+        const pendingConsumable = buildConsumableFromDraft(consumableDraft);
+        if (pendingConsumable) {
+          finalNewConsumables.push(pendingConsumable);
+        }
+      }
+
+      const finalNewEquipments = [...newEquipments];
+      if (showNewEquipmentForm) {
+        const pendingEquipment = buildEquipmentFromDraft(equipmentDraft);
+        if (pendingEquipment) {
+          finalNewEquipments.push(pendingEquipment);
+        }
+      }
+
       onSaveOperator(auditedBy);
       onSubmit({
         date,
@@ -157,6 +274,8 @@ export const AuditModal: React.FC<AuditModalProps> = ({
         presentPerson,
         consumableChecks,
         equipmentChecks,
+        newConsumables: finalNewConsumables,
+        newEquipments: finalNewEquipments,
         observations,
       });
     } catch (err) {
@@ -219,35 +338,43 @@ export const AuditModal: React.FC<AuditModalProps> = ({
               <label className="mb-1.5 block text-xs font-bold text-slate-600 uppercase">
                 Banca Auditada
               </label>
-              <div className="relative mb-2">
-                <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={branchSearch}
-                  onChange={(e) => setBranchSearch(e.target.value)}
-                  placeholder="Buscar banca por número, código o zona..."
-                  className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm"
-                />
-              </div>
-              <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
-                {filteredBranches.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      setBranchId(b.id);
-                      setPresentPerson(b.contactName || '');
-                    }}
-                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
-                      b.id === branchId
-                        ? 'bg-emerald-700 text-white'
-                        : 'border border-slate-200 bg-white text-slate-700'
-                    }`}
-                  >
-                    {b.code} · {b.name}
-                  </button>
-                ))}
-              </div>
+              {activeBranches.length === 0 ? (
+                <p className="text-xs font-medium text-amber-700">
+                  No hay bancas registradas aún. Crea al menos una banca en la pestaña Bancas antes de levantar una sucursal.
+                </p>
+              ) : (
+                <>
+                  <div className="relative mb-2">
+                    <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-slate-400" />
+                    <input
+                      type="text"
+                      value={branchSearch}
+                      onChange={(e) => setBranchSearch(e.target.value)}
+                      placeholder="Buscar banca por número, código o zona..."
+                      className="w-full rounded-lg border border-slate-300 bg-white py-2 pr-3 pl-9 text-sm"
+                    />
+                  </div>
+                  <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+                    {filteredBranches.map((b) => (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => {
+                          setBranchId(b.id);
+                          setPresentPerson(b.contactName || '');
+                        }}
+                        className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold ${
+                          b.id === branchId
+                            ? 'bg-emerald-700 text-white'
+                            : 'border border-slate-200 bg-white text-slate-700'
+                        }`}
+                      >
+                        {b.code} · {b.name}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -291,24 +418,150 @@ export const AuditModal: React.FC<AuditModalProps> = ({
             </div>
           </div>
 
-          {/* Conteo físico de mercancías */}
-          <div>
-            <div className="mb-2 flex items-center justify-between">
+          {/* Conteo físico de mercancías / consumibles */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-bold tracking-wide text-slate-600 uppercase">
                 Conteo Físico de Mercancía / Consumibles
               </h3>
-              {targetType === 'ALMACEN' && (
-                <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
-                  <input
-                    type="checkbox"
-                    checked={applyWarehouseAdjustment}
-                    onChange={(e) => setApplyWarehouseAdjustment(e.target.checked)}
-                    className="h-4 w-4 accent-emerald-700"
-                  />
-                  Ajustar stock al conteo
-                </label>
-              )}
+              <div className="flex items-center gap-2">
+                {targetType === 'ALMACEN' && consumables.length > 0 && (
+                  <label className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+                    <input
+                      type="checkbox"
+                      checked={applyWarehouseAdjustment}
+                      onChange={(e) => setApplyWarehouseAdjustment(e.target.checked)}
+                      className="h-4 w-4 accent-emerald-700"
+                    />
+                    Ajustar stock
+                  </label>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowNewConsumableForm((v) => !v)}
+                  className="flex items-center gap-1 rounded-lg bg-emerald-100 px-2.5 py-1.5 text-xs font-bold text-emerald-900 hover:bg-emerald-200"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Consumible nuevo
+                </button>
+              </div>
             </div>
+
+            {showNewConsumableForm && (
+              <div className="space-y-2 rounded-xl border border-emerald-300 bg-emerald-50/70 p-3">
+                <p className="text-xs font-bold text-emerald-900">
+                  Registrar consumible no pre-registrado
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={consumableDraft.name}
+                    onChange={(e) =>
+                      setConsumableDraft((prev) => ({ ...prev, name: e.target.value }))
+                    }
+                    placeholder="Nombre * (ej. Rollo Térmico 80mm)"
+                    className="sm:col-span-2 rounded-lg border border-emerald-300 bg-white px-2.5 py-2 text-sm"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={consumableDraft.countedQuantity}
+                    onChange={(e) =>
+                      setConsumableDraft((prev) => ({
+                        ...prev,
+                        countedQuantity: e.target.value,
+                      }))
+                    }
+                    placeholder="Cantidad *"
+                    className="rounded-lg border border-emerald-300 bg-white px-2.5 py-2 text-sm font-bold"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={consumableDraft.unit}
+                    onChange={(e) =>
+                      setConsumableDraft((prev) => ({ ...prev, unit: e.target.value }))
+                    }
+                    placeholder="Unidad (rollo, caja)"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={consumableDraft.category}
+                    onChange={(e) =>
+                      setConsumableDraft((prev) => ({ ...prev, category: e.target.value }))
+                    }
+                    placeholder="Categoría"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={consumableDraft.code}
+                    onChange={(e) =>
+                      setConsumableDraft((prev) => ({ ...prev, code: e.target.value }))
+                    }
+                    placeholder="Código (auto)"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={consumableDraft.note}
+                    onChange={(e) =>
+                      setConsumableDraft((prev) => ({ ...prev, note: e.target.value }))
+                    }
+                    placeholder="Nota opcional..."
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddNewConsumable}
+                    className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white"
+                  >
+                    Añadir
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {newConsumables.length > 0 && (
+              <div className="space-y-1.5">
+                {newConsumables.map((nc, idx) => (
+                  <div
+                    key={`${nc.name}-${idx}`}
+                    className="flex items-center justify-between rounded-xl border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="mr-1.5 rounded bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        NUEVO
+                      </span>
+                      <strong className="text-slate-900">{nc.name}</strong>
+                      <span className="ml-2 text-slate-600">
+                        Contado: <strong>{nc.countedQuantity}</strong> {nc.unit || 'unidad'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewConsumables((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="rounded p-1 text-red-600 hover:bg-red-100"
+                      aria-label="Quitar consumible nuevo"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {consumables.length === 0 && newConsumables.length === 0 && !showNewConsumableForm && (
+              <p className="rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500">
+                No hay consumibles pre-registrados. Pulsa <strong>+ Consumible nuevo</strong> para agregar mercancía directamente aquí.
+              </p>
+            )}
 
             <div className="space-y-2">
               {consumables.map((item) => {
@@ -383,15 +636,138 @@ export const AuditModal: React.FC<AuditModalProps> = ({
             </div>
           </div>
 
-          {/* Verificación de equipos en sitio */}
-          <div>
-            <h3 className="mb-2 text-xs font-bold tracking-wide text-slate-600 uppercase">
-              Equipos Asignados en {targetType === 'ALMACEN' ? 'Almacén' : 'esta Banca'} (
-              {relevantEquipments.length})
-            </h3>
-            {relevantEquipments.length === 0 ? (
+          {/* Verificación y alta directa de equipos en sitio */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-bold tracking-wide text-slate-600 uppercase">
+                Equipos en {targetType === 'ALMACEN' ? 'Almacén' : 'esta Banca'} (
+                {relevantEquipments.length + newEquipments.length})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewEquipmentForm((v) => !v)}
+                className="flex items-center gap-1 rounded-lg bg-blue-100 px-2.5 py-1.5 text-xs font-bold text-blue-900 hover:bg-blue-200"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Equipo nuevo
+              </button>
+            </div>
+
+            {showNewEquipmentForm && (
+              <div className="space-y-2 rounded-xl border border-blue-300 bg-blue-50/70 p-3">
+                <p className="text-xs font-bold text-blue-950">
+                  Registrar equipo de la {targetType === 'ALMACEN' ? 'bodega' : 'banca'} no pre-registrado
+                </p>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={equipmentDraft.name}
+                    onChange={(e) =>
+                      setEquipmentDraft((prev) => ({ ...prev, name: e.target.value }))
+                    }
+                    placeholder="Equipo * (ej. Impresora Epson, UPS, Celular)"
+                    className="rounded-lg border border-blue-300 bg-white px-2.5 py-2 text-sm"
+                  />
+                  <input
+                    type="text"
+                    value={equipmentDraft.serialNumber}
+                    onChange={(e) =>
+                      setEquipmentDraft((prev) => ({ ...prev, serialNumber: e.target.value }))
+                    }
+                    placeholder="Serial (opcional — auto si no tiene)"
+                    className="rounded-lg border border-blue-300 bg-white px-2.5 py-2 text-sm"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <input
+                    type="text"
+                    value={equipmentDraft.brandModel}
+                    onChange={(e) =>
+                      setEquipmentDraft((prev) => ({ ...prev, brandModel: e.target.value }))
+                    }
+                    placeholder="Marca / Modelo"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <input
+                    type="text"
+                    value={equipmentDraft.category}
+                    onChange={(e) =>
+                      setEquipmentDraft((prev) => ({ ...prev, category: e.target.value }))
+                    }
+                    placeholder="Categoría"
+                    className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <select
+                    value={equipmentDraft.condition}
+                    onChange={(e) =>
+                      setEquipmentDraft((prev) => ({
+                        ...prev,
+                        condition: e.target.value as EquipmentCondition,
+                      }))
+                    }
+                    className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold"
+                  >
+                    <option value="OPERATIVO">OPERATIVO</option>
+                    <option value="AVERIADO">AVERIADO</option>
+                    <option value="EN_REPARACION">EN REPARACIÓN</option>
+                    <option value="BAJA">BAJA</option>
+                  </select>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={equipmentDraft.note}
+                    onChange={(e) =>
+                      setEquipmentDraft((prev) => ({ ...prev, note: e.target.value }))
+                    }
+                    placeholder="Observación del equipo..."
+                    className="flex-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddNewEquipment}
+                    className="rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white"
+                  >
+                    Añadir
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {newEquipments.length > 0 && (
+              <div className="space-y-1.5">
+                {newEquipments.map((ne, idx) => (
+                  <div
+                    key={`${ne.name}-${idx}`}
+                    className="flex items-center justify-between rounded-xl border border-blue-300 bg-blue-50 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="mr-1.5 rounded bg-blue-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        NUEVO
+                      </span>
+                      <strong className="text-slate-900">{ne.name}</strong>
+                      <span className="ml-2 text-slate-600">
+                        SN: {ne.serialNumber || 'Auto'} · {ne.condition}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNewEquipments((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      className="rounded p-1 text-red-600 hover:bg-red-100"
+                      aria-label="Quitar equipo nuevo"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {relevantEquipments.length === 0 && newEquipments.length === 0 && !showNewEquipmentForm ? (
               <p className="rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-500">
-                No hay equipos con serial registrados en esta ubicación.
+                No hay equipos registrados aquí todavía. Pulsa <strong>+ Equipo nuevo</strong> para registrar impresoras, celulares, UPS o routers encontrados en sitio.
               </p>
             ) : (
               <div className="space-y-2">

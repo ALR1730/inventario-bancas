@@ -107,6 +107,26 @@ export interface RegisterDeliveryInput {
   notes?: string;
 }
 
+export interface NewAuditConsumableInput {
+  code?: string;
+  name: string;
+  category?: string;
+  unit?: string;
+  countedQuantity: number;
+  minStock?: number;
+  note?: string;
+}
+
+export interface NewAuditEquipmentInput {
+  assetCode?: string;
+  name: string;
+  category?: string;
+  brandModel?: string;
+  serialNumber?: string;
+  condition: EquipmentCondition;
+  note?: string;
+}
+
 export interface RegisterAuditInput {
   date: string;
   targetType: LocationType;
@@ -126,6 +146,8 @@ export interface RegisterAuditInput {
     presentOnSite: boolean;
     note?: string;
   }>;
+  newConsumables?: NewAuditConsumableInput[];
+  newEquipments?: NewAuditEquipmentInput[];
   observations?: string;
 }
 
@@ -193,6 +215,22 @@ function createEntityId(prefix: string): string {
 function createFolio(prefix: string, date: string, sequenceNumber: number): string {
   const compactDate = date.replaceAll('-', '');
   return `${prefix}-${compactDate}-${String(sequenceNumber).padStart(4, '0')}`;
+}
+
+function generateUniqueSequentialCode(
+  prefix: string,
+  padWidth: number,
+  existingLowerCodes: Set<string>
+): string {
+  let seq = 1;
+  while (true) {
+    const candidate = `${prefix}-${String(seq).padStart(padWidth, '0')}`;
+    if (!existingLowerCodes.has(candidate.toLowerCase())) {
+      existingLowerCodes.add(candidate.toLowerCase());
+      return candidate;
+    }
+    seq += 1;
+  }
 }
 
 function findOrCreateBranchStock(
@@ -906,8 +944,15 @@ export class InventoryService {
 
     const rawConsumableChecks = input.consumableChecks ?? [];
     const rawEquipmentChecks = input.equipmentChecks ?? [];
+    const rawNewConsumables = input.newConsumables ?? [];
+    const rawNewEquipments = input.newEquipments ?? [];
 
-    if (rawConsumableChecks.length === 0 && rawEquipmentChecks.length === 0) {
+    if (
+      rawConsumableChecks.length === 0 &&
+      rawEquipmentChecks.length === 0 &&
+      rawNewConsumables.length === 0 &&
+      rawNewEquipments.length === 0
+    ) {
       throw new DomainError(
         'VALIDATION_ERROR',
         'Debe registrar al menos una verificación de mercancía o de equipo en el levantamiento.'
@@ -1011,6 +1056,24 @@ export class InventoryService {
       });
     }
 
+    this.processNewAuditConsumables(
+      snap,
+      rawNewConsumables,
+      input.targetType,
+      branch,
+      date,
+      now,
+      consumableChecks
+    );
+    this.processNewAuditEquipments(
+      snap,
+      rawNewEquipments,
+      input.targetType,
+      branch,
+      date,
+      equipmentChecks
+    );
+
     if (input.targetType === 'BANCA' && branch) {
       branch.lastAuditDate = maxIsoDate(branch.lastAuditDate, date);
     } else {
@@ -1073,5 +1136,203 @@ export class InventoryService {
 
   async generateGeneralWord(filter?: GeneralReportFilter): Promise<Uint8Array> {
     return this.deps.wordReport.generateGeneralReport(this.getSnapshot(), filter);
+  }
+
+  private processNewAuditConsumables(
+    snap: InventorySnapshot,
+    rawItems: NewAuditConsumableInput[],
+    targetType: LocationType,
+    branch: Branch | null,
+    date: string,
+    now: string,
+    consumableChecks: AuditConsumableCheck[]
+  ): void {
+    if (rawItems.length === 0) return;
+
+    const usedCodes = new Set(snap.consumables.map((c) => c.code.toLowerCase()));
+
+    for (const rawItem of rawItems) {
+      const name = validateBoundedText(
+        rawItem.name,
+        'nombre del consumible',
+        DOMAIN_LIMITS.MAX_NAME_LENGTH
+      );
+      const category = validateBoundedText(
+        rawItem.category?.trim() ? rawItem.category : 'General',
+        'categoría',
+        DOMAIN_LIMITS.MAX_CATEGORY_LENGTH
+      );
+      const unit = validateBoundedText(
+        rawItem.unit?.trim() ? rawItem.unit : 'unidad',
+        'unidad',
+        DOMAIN_LIMITS.MAX_UNIT_LENGTH
+      );
+      const countedQuantity = validateNonNegativeInteger(
+        rawItem.countedQuantity,
+        'cantidad contada'
+      );
+      const minStock = validateNonNegativeInteger(rawItem.minStock ?? 0, 'stock mínimo');
+      const note = validateBoundedText(
+        rawItem.note ?? '',
+        'nota del consumible',
+        DOMAIN_LIMITS.MAX_NOTES_LENGTH,
+        false
+      );
+
+      let code: string;
+      if (rawItem.code !== undefined && rawItem.code.trim().length > 0) {
+        code = validateBoundedText(rawItem.code, 'código de artículo', DOMAIN_LIMITS.MAX_CODE_LENGTH);
+        if (usedCodes.has(code.toLowerCase())) {
+          throw new DomainError(
+            'DUPLICATE_CODE',
+            `Ya existe un consumible con el código ${code}.`
+          );
+        }
+        usedCodes.add(code.toLowerCase());
+      } else {
+        code = generateUniqueSequentialCode('CON', 3, usedCodes);
+      }
+
+      const created: ConsumableItem = {
+        id: createEntityId('item'),
+        code,
+        name,
+        category,
+        unit,
+        warehouseStock: targetType === 'ALMACEN' ? countedQuantity : 0,
+        minStock,
+        totalDelivered: 0,
+        updatedAt: now,
+      };
+      snap.consumables.push(created);
+
+      if (targetType === 'BANCA' && branch) {
+        const branchStock = findOrCreateBranchStock(snap.branchStocks, branch.id, created.id);
+        branchStock.lastAuditedQty = countedQuantity;
+        branchStock.lastAuditDate = maxIsoDate(branchStock.lastAuditDate, date);
+      }
+
+      consumableChecks.push({
+        itemId: created.id,
+        itemCode: created.code,
+        itemName: created.name,
+        unit: created.unit,
+        expectedQuantity: 0,
+        countedQuantity,
+        difference: countedQuantity,
+        applyAdjustment: targetType === 'ALMACEN',
+        note: note || 'Artículo nuevo registrado en levantamiento',
+      });
+    }
+  }
+
+  private processNewAuditEquipments(
+    snap: InventorySnapshot,
+    rawItems: NewAuditEquipmentInput[],
+    targetType: LocationType,
+    branch: Branch | null,
+    date: string,
+    equipmentChecks: AuditEquipmentCheck[]
+  ): void {
+    if (rawItems.length === 0) return;
+
+    const usedCodes = new Set(snap.equipments.map((e) => e.assetCode.toLowerCase()));
+    const usedSerials = new Set(snap.equipments.map((e) => e.serialNumber.toLowerCase()));
+
+    for (const rawEq of rawItems) {
+      const name = validateBoundedText(
+        rawEq.name,
+        'nombre del equipo',
+        DOMAIN_LIMITS.MAX_NAME_LENGTH
+      );
+      if (!VALID_CONDITIONS.has(rawEq.condition)) {
+        throw new DomainError('VALIDATION_ERROR', 'Condición de equipo inválida.');
+      }
+      const category = validateBoundedText(
+        rawEq.category?.trim() ? rawEq.category : 'Equipos',
+        'categoría de equipo',
+        DOMAIN_LIMITS.MAX_CATEGORY_LENGTH
+      );
+      const brandModel = validateBoundedText(
+        rawEq.brandModel ?? '',
+        'marca/modelo',
+        DOMAIN_LIMITS.MAX_BRAND_MODEL_LENGTH,
+        false
+      );
+      const note = validateBoundedText(
+        rawEq.note ?? '',
+        'nota de equipo',
+        DOMAIN_LIMITS.MAX_NOTES_LENGTH,
+        false
+      );
+
+      let assetCode: string;
+      if (rawEq.assetCode !== undefined && rawEq.assetCode.trim().length > 0) {
+        assetCode = validateBoundedText(
+          rawEq.assetCode,
+          'código de equipo',
+          DOMAIN_LIMITS.MAX_CODE_LENGTH
+        );
+        if (usedCodes.has(assetCode.toLowerCase())) {
+          throw new DomainError(
+            'DUPLICATE_CODE',
+            `Ya existe un equipo con código ${assetCode}.`
+          );
+        }
+        usedCodes.add(assetCode.toLowerCase());
+      } else {
+        assetCode = generateUniqueSequentialCode('EQ', 4, usedCodes);
+      }
+
+      let serialNumber: string;
+      if (rawEq.serialNumber !== undefined && rawEq.serialNumber.trim().length > 0) {
+        serialNumber = validateBoundedText(
+          rawEq.serialNumber,
+          'serial',
+          DOMAIN_LIMITS.MAX_SERIAL_LENGTH
+        );
+        if (usedSerials.has(serialNumber.toLowerCase())) {
+          throw new DomainError(
+            'DUPLICATE_CODE',
+            `Ya existe un equipo con serial ${serialNumber}.`
+          );
+        }
+        usedSerials.add(serialNumber.toLowerCase());
+      } else {
+        serialNumber = `S/N-${assetCode}`;
+        while (usedSerials.has(serialNumber.toLowerCase())) {
+          const nextCode = generateUniqueSequentialCode('EQ', 4, usedCodes);
+          serialNumber = `S/N-${nextCode}`;
+        }
+        usedSerials.add(serialNumber.toLowerCase());
+      }
+
+      const created: EquipmentAsset = {
+        id: createEntityId('asset'),
+        assetCode,
+        name,
+        category,
+        brandModel,
+        serialNumber,
+        condition: rawEq.condition,
+        locationType: targetType,
+        branchId: targetType === 'BANCA' && branch ? branch.id : null,
+        assignedDate: targetType === 'BANCA' ? date : null,
+        lastVerifiedDate: date,
+        notes: note,
+      };
+      snap.equipments.push(created);
+
+      equipmentChecks.push({
+        assetId: created.id,
+        assetCode: created.assetCode,
+        assetName: created.name,
+        serialNumber: created.serialNumber,
+        previousCondition: created.condition,
+        verifiedCondition: created.condition,
+        presentOnSite: true,
+        note: note || 'Equipo nuevo registrado en levantamiento',
+      });
+    }
   }
 }
