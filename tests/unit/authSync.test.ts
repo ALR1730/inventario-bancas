@@ -13,11 +13,9 @@ import type {
   SignUpInput,
 } from '../../src/domain/ports';
 import { validateEmail, validatePassword } from '../../src/domain/validation';
-import {
-  createInitialSeedSnapshot,
-  InMemoryInventoryRepository,
-} from '../../src/infrastructure/storage/localInventoryRepository';
+import { InMemoryInventoryRepository } from '../../src/infrastructure/storage/localInventoryRepository';
 import { InMemorySyncMetadataRepository } from '../../src/infrastructure/storage/localSyncMetadataRepository';
+import { createTestInventorySnapshot } from '../helpers/inventoryFixture';
 
 function expectValidationError(action: () => unknown): void {
   try {
@@ -147,7 +145,7 @@ describe('Auth & Cloud Sync — Unit Tests (Domain Validation & AuthSyncService)
 
   it('AuthSyncService.registerUser valida fullName, email y password antes de llamar auth.signUp y sincroniza inventario al autenticar', async () => {
     const { auth, cloudInventory } = createAuthAndCloudDoubles();
-    const repository = new InMemoryInventoryRepository(createInitialSeedSnapshot(8));
+    const repository = new InMemoryInventoryRepository(createTestInventorySnapshot(8));
     const syncMetadata = new InMemorySyncMetadataRepository();
     const service = new AuthSyncService({ auth, cloudInventory, repository, syncMetadata });
 
@@ -202,7 +200,7 @@ describe('Auth & Cloud Sync — Unit Tests (Domain Validation & AuthSyncService)
 
   it('AuthSyncService.loginUser y logoutUser rechaza credenciales malformadas sin red, sincroniza en login válido y resetea estado en logout', async () => {
     const { auth, cloudInventory } = createAuthAndCloudDoubles();
-    const repository = new InMemoryInventoryRepository(createInitialSeedSnapshot(8));
+    const repository = new InMemoryInventoryRepository(createTestInventorySnapshot(8));
     const syncMetadata = new InMemorySyncMetadataRepository();
     const service = new AuthSyncService({ auth, cloudInventory, repository, syncMetadata });
 
@@ -247,7 +245,7 @@ describe('Auth & Cloud Sync — Unit Tests (Domain Validation & AuthSyncService)
       email: 'nuevo@alr.do',
       fullName: 'Operador Nuevo',
     };
-    const localSnapshot = createInitialSeedSnapshot(10);
+    const localSnapshot = createTestInventorySnapshot(10);
     const { auth, cloudInventory, getStoredCloudRecord } = createAuthAndCloudDoubles({
       initialUser: user,
       initialCloudRecord: null,
@@ -275,8 +273,8 @@ describe('Auth & Cloud Sync — Unit Tests (Domain Validation & AuthSyncService)
       email: 'angel@alr.do',
       fullName: 'Angel Luis Rosario',
     };
-    const olderLocalSnapshot = createInitialSeedSnapshot(10);
-    const newerRemoteSnapshot = createInitialSeedSnapshot(10);
+    const olderLocalSnapshot = createTestInventorySnapshot(10);
+    const newerRemoteSnapshot = createTestInventorySnapshot(10);
     newerRemoteSnapshot.version = 3;
     newerRemoteSnapshot.updatedAt = '2026-12-18T18:30:00.000Z';
     newerRemoteSnapshot.warehouse.name = 'Almacén Central Sincronizado desde Calle';
@@ -312,10 +310,10 @@ describe('Auth & Cloud Sync — Unit Tests (Domain Validation & AuthSyncService)
       email: 'angel@alr.do',
       fullName: 'Angel Luis Rosario',
     };
-    const olderCloudSnapshot = createInitialSeedSnapshot(10);
+    const olderCloudSnapshot = createTestInventorySnapshot(10);
     olderCloudSnapshot.updatedAt = '2026-12-18T12:00:00.000Z';
 
-    const streetLocalSnapshot = createInitialSeedSnapshot(10);
+    const streetLocalSnapshot = createTestInventorySnapshot(10);
     streetLocalSnapshot.version = 2;
     streetLocalSnapshot.updatedAt = '2026-12-18T19:15:00.000Z';
     streetLocalSnapshot.consumables[0]!.warehouseStock = 410;

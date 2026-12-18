@@ -1,18 +1,17 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { InventoryService } from '../../src/application/inventoryService';
 import { DomainError } from '../../src/domain/entities';
 import { ExcelJsWorkbookAdapter } from '../../src/infrastructure/excel/excelWorkbookAdapter';
 import { XlsxFileSecurityValidator } from '../../src/infrastructure/security/fileValidator';
 import {
   InMemoryInventoryRepository,
-  createInitialSeedSnapshot,
+  createEmptySnapshot,
 } from '../../src/infrastructure/storage/localInventoryRepository';
 import { DocxReportAdapter } from '../../src/infrastructure/word/docxReportAdapter';
 
-function createRealInventoryService(branchCount = 205): InventoryService {
-  const seed = createInitialSeedSnapshot(branchCount);
+function createRealInventoryService(): InventoryService {
   return new InventoryService({
-    repository: new InMemoryInventoryRepository(seed),
+    repository: new InMemoryInventoryRepository(createEmptySnapshot()),
     excelWorkbook: new ExcelJsWorkbookAdapter(),
     wordReport: new DocxReportAdapter(),
     fileValidator: new XlsxFileSecurityValidator(),
@@ -29,54 +28,63 @@ function assertValidDocxBinary(bytes: Uint8Array): void {
 }
 
 describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word)', () => {
-  it('executes full operational cycle: seed 205 branches, delivery, branch & warehouse audits, Excel roundtrip, and 3 Word reports', async () => {
-    const service = createRealInventoryService(205);
+  it('executes full operational cycle: clean empty start, import 205 branches, delivery, branch & warehouse audits, Excel roundtrip, and 3 Word reports', async () => {
+    const service = createRealInventoryService();
 
     const initialSnapshot = service.getSnapshot();
-    expect(initialSnapshot.branches).toHaveLength(205);
-    expect(initialSnapshot.consumables.length).toBeGreaterThan(0);
+    expect(initialSnapshot.branches).toHaveLength(0);
+    expect(initialSnapshot.consumables).toHaveLength(0);
+
+    const bulkLines = Array.from({ length: 205 }, (_, index) => {
+      const code = String(index + 1).padStart(3, '0');
+      const zone = index % 2 === 0 ? 'Zona Norte' : 'Zona Sur';
+      return `B-${code} | Banca ${code} | ${zone} | Calle ${code} | Encargado ${code} | 809-555-${String(index + 1).padStart(4, '0')}`;
+    }).join('\n');
+
+    const bulk = service.bulkImportBranchesFromText(bulkLines);
+    expect(bulk.added).toBe(205);
+
+    const roll = service.upsertConsumable({
+      code: 'CON-001',
+      name: 'Rollo Térmico 80mm',
+      category: 'Papel',
+      unit: 'rollo',
+      warehouseStock: 100,
+      minStock: 10,
+    });
 
     const foundBranches = service.searchBranches({ query: '045' });
-    const targetBranch = foundBranches.find((b) => b.code.includes('045')) ?? foundBranches[0];
+    const targetBranch = foundBranches.find((b) => b.code === 'B-045') ?? foundBranches[0];
     expect(targetBranch).toBeDefined();
 
-    const targetConsumable = initialSnapshot.consumables[0]!;
-    const initialStock = targetConsumable.warehouseStock;
-
-    // 1. Warehouse entry (+25 units)
     service.registerWarehouseEntry({
       date: '2026-12-17',
       supplierOrSource: 'Distribuidora Central E2E',
       registeredBy: 'Encargado Almacén',
-      consumableLines: [{ itemId: targetConsumable.id, quantity: 25 }],
+      consumableLines: [{ itemId: roll.id, quantity: 25 }],
       notes: 'Entrada previa a despacho',
     });
 
-    // Ensure an equipment asset available in ALMACEN
-    const availableEquipment =
-      service.getSnapshot().equipments.find((eq) => eq.locationType === 'ALMACEN') ??
-      service.upsertEquipment({
-        assetCode: 'EQ-E2E-045',
-        name: 'Impresora Térmica E2E',
-        category: 'Impresoras',
-        brandModel: 'Epson TM-T20III',
-        serialNumber: 'SN-E2E-045',
-        condition: 'OPERATIVO',
-        locationType: 'ALMACEN',
-      });
+    const availableEquipment = service.upsertEquipment({
+      assetCode: 'EQ-E2E-045',
+      name: 'Impresora Térmica E2E',
+      category: 'Impresoras',
+      brandModel: 'Epson TM-T20III',
+      serialNumber: 'SN-E2E-045',
+      condition: 'OPERATIVO',
+      locationType: 'ALMACEN',
+    });
 
-    // 2. Mixed delivery to branch 045
     const delivery = service.registerDelivery({
       date: '2026-12-18',
       branchId: targetBranch!.id,
       deliveredBy: 'Supervisor Ruta Norte',
       receivedBy: 'Cajero Banca 045',
-      consumableLines: [{ itemId: targetConsumable.id, quantity: 10 }],
+      consumableLines: [{ itemId: roll.id, quantity: 10 }],
       equipmentLines: [{ assetId: availableEquipment.id, action: 'ENTREGA' }],
       notes: 'Despacho operativo completo',
     });
 
-    // 3. Physical audit at branch 045
     const branchAudit = service.registerAudit({
       date: '2026-12-19',
       targetType: 'BANCA',
@@ -85,7 +93,7 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
       presentPerson: 'Cajero Banca 045',
       consumableChecks: [
         {
-          itemId: targetConsumable.id,
+          itemId: roll.id,
           expectedQuantity: 10,
           countedQuantity: 8,
           note: '2 unidades utilizadas en ventas',
@@ -102,9 +110,7 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
       observations: 'Levantamiento conforme en sucursal',
     });
 
-    // 4. Physical audit at Central Warehouse with stock adjustment
-    const expectedWarehouseStock = initialStock + 25 - 10;
-    const adjustedWarehouseStock = expectedWarehouseStock - 1;
+    const adjustedWarehouseStock = 100 + 25 - 10 - 1;
     const warehouseAudit = service.registerAudit({
       date: '2026-12-20',
       targetType: 'ALMACEN',
@@ -112,7 +118,7 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
       presentPerson: 'Encargado Almacén',
       consumableChecks: [
         {
-          itemId: targetConsumable.id,
+          itemId: roll.id,
           countedQuantity: adjustedWarehouseStock,
           applyAdjustment: true,
           note: '1 unidad descartada por empaque roto',
@@ -121,12 +127,11 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
       observations: 'Levantamiento general de cierre',
     });
 
-    // 5. Export to .xlsx and validated re-import into a clean service instance
     const exportedXlsx = await service.exportToExcel();
     expect(exportedXlsx[0]).toBe(0x50);
     expect(exportedXlsx[1]).toBe(0x4b);
 
-    const restoredService = createRealInventoryService(10);
+    const restoredService = createRealInventoryService();
     const restoredSnapshot = await restoredService.importFromExcel({
       fileName: 'sincronizacion-completa.xlsx',
       mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -141,7 +146,7 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
     expect(restoredBranch?.lastDeliveryDate).toBe('2026-12-18');
     expect(restoredBranch?.lastAuditDate).toBe('2026-12-19');
 
-    const restoredItem = restoredSnapshot.consumables.find((c) => c.code === targetConsumable.code);
+    const restoredItem = restoredSnapshot.consumables.find((c) => c.code === roll.code);
     expect(restoredItem?.warehouseStock).toBe(adjustedWarehouseStock);
 
     const restoredEquipment = restoredSnapshot.equipments.find(
@@ -149,7 +154,6 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
     );
     expect(restoredEquipment?.locationType).toBe('BANCA');
 
-    // 6. Generate all 3 formal Word (.docx) reports
     const deliveryWord = await service.generateDeliveryWord(delivery.id);
     const branchAuditWord = await service.generateAuditWord(branchAudit.id);
     const warehouseAuditWord = await service.generateAuditWord(warehouseAudit.id);
@@ -164,10 +168,24 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
   });
 
   it('protects active operational inventory state when a malicious Excel upload is rejected end-to-end', async () => {
-    const service = createRealInventoryService(205);
-    const snapshotBefore = service.getSnapshot();
-    const branch = snapshotBefore.branches[9]!;
-    const consumable = snapshotBefore.consumables[0]!;
+    const service = createRealInventoryService();
+    for (let i = 1; i <= 10; i += 1) {
+      const code = String(i).padStart(3, '0');
+      service.upsertBranch({
+        code: `B-${code}`,
+        name: `Banca ${code}`,
+        zone: 'Zona Norte',
+      });
+    }
+    const consumable = service.upsertConsumable({
+      code: 'CON-001',
+      name: 'Rollo Térmico 80mm',
+      category: 'Papel',
+      unit: 'rollo',
+      warehouseStock: 20,
+      minStock: 2,
+    });
+    const branch = service.searchBranches({ query: 'B-010' })[0]!;
 
     service.registerWarehouseEntry({
       date: '2026-12-18',
@@ -198,7 +216,7 @@ describe('End-to-End Inventory Workflow (Warehouse + 205 Branches + Excel + Word
     ).rejects.toThrow(DomainError);
 
     const snapshotAfterRejection = service.getSnapshot();
-    expect(snapshotAfterRejection.branches).toHaveLength(205);
+    expect(snapshotAfterRejection.branches).toHaveLength(10);
     expect(snapshotAfterRejection.deliveries.some((d) => d.id === delivery.id)).toBe(true);
     expect(
       snapshotAfterRejection.consumables.find((c) => c.id === consumable.id)?.warehouseStock

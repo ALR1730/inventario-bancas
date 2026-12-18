@@ -8,10 +8,8 @@ import type {
   SignInInput,
   SignUpInput,
 } from '../../src/domain/ports';
-import {
-  createInitialSeedSnapshot,
-  InMemoryInventoryRepository,
-} from '../../src/infrastructure/storage/localInventoryRepository';
+import { InMemoryInventoryRepository } from '../../src/infrastructure/storage/localInventoryRepository';
+import { createTestInventorySnapshot } from '../helpers/inventoryFixture';
 import { InMemorySyncMetadataRepository } from '../../src/infrastructure/storage/localSyncMetadataRepository';
 import {
   SupabaseInventoryAdapter,
@@ -143,7 +141,7 @@ describe('End-to-End Multi-Device Cloud Sync Workflow (Celular Offline <-> Supab
     };
 
     // Dispositivo 1: Celular en ruta con 205 bancas
-    const mobileRepository = new InMemoryInventoryRepository(createInitialSeedSnapshot(205));
+    const mobileRepository = new InMemoryInventoryRepository(createTestInventorySnapshot(205));
     const mobileSyncMetadata = new InMemorySyncMetadataRepository();
     const mobileAuthSync = new AuthSyncService({
       auth: cloud.createDeviceAuthAdapter(),
@@ -231,7 +229,7 @@ describe('End-to-End Multi-Device Cloud Sync Workflow (Celular Offline <-> Supab
     expect(reconnectedState.hasPendingLocalChanges).toBe(false);
 
     // 4. Dispositivo 2: PC en oficina inicia con seed local por defecto (stock 450, sin entrega en B-045)
-    const pcRepository = new InMemoryInventoryRepository(createInitialSeedSnapshot(205));
+    const pcRepository = new InMemoryInventoryRepository(createTestInventorySnapshot(205));
     const pcSyncMetadata = new InMemorySyncMetadataRepository();
     const pcAuthSync = new AuthSyncService({
       auth: cloud.createDeviceAuthAdapter(),

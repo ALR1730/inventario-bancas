@@ -232,12 +232,24 @@ export const App: React.FC<{
       return;
     }
     let mounted = true;
-    void authSync.getCurrentUser().then((user) => {
+    void authSync.getCurrentUser().then(async (user) => {
       if (!mounted) {
         return;
       }
       setCurrentUser(user);
-      setSyncState(authSync.getSyncState());
+      if (user) {
+        if (user.fullName) {
+          saveOperator(user.fullName);
+        }
+        const synced = await authSync.syncWithCloud(user.id);
+        if (!mounted) {
+          return;
+        }
+        setSyncState(synced);
+        refreshState();
+      } else {
+        setSyncState(authSync.getSyncState());
+      }
       setAuthChecking(false);
     });
     const unsubscribe = authSync.onAuthStateChange((user) => {
@@ -245,9 +257,19 @@ export const App: React.FC<{
         return;
       }
       setCurrentUser(user);
-      setSyncState(authSync.getSyncState());
       if (user) {
-        refreshState();
+        if (user.fullName) {
+          saveOperator(user.fullName);
+        }
+        void authSync.syncWithCloud(user.id).then((synced) => {
+          if (!mounted) {
+            return;
+          }
+          setSyncState(synced);
+          refreshState();
+        });
+      } else {
+        setSyncState(authSync.getSyncState());
       }
     });
     return () => {
@@ -257,20 +279,35 @@ export const App: React.FC<{
   }, [authSync]);
 
   useEffect(() => {
-    if (
-      isOnline &&
-      currentUser &&
-      authSync &&
-      syncState.hasPendingLocalChanges
-    ) {
+    if (!isOnline || !currentUser || !authSync) {
+      return;
+    }
+    let active = true;
+    const pullLatest = () => {
       void authSync.syncWithCloud(currentUser.id).then((synced) => {
+        if (!active) return;
         setSyncState(synced);
         if (synced.status === 'SYNCED') {
           refreshState();
         }
       });
+    };
+
+    if (syncState.hasPendingLocalChanges) {
+      pullLatest();
     }
-  }, [isOnline, currentUser, authSync]);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        pullLatest();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      active = false;
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [isOnline, currentUser, authSync, syncState.hasPendingLocalChanges]);
 
   const kpi = useMemo(() => service.getKpiSummary(), [service, snapshot]);
 
@@ -724,6 +761,11 @@ export const App: React.FC<{
               </div>
 
               <div className="space-y-2">
+                {snapshot.deliveries.length === 0 && snapshot.audits.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                    Todavía no hay entregas ni levantamientos registrados. Comienza agregando tus bancas o artículos del almacén.
+                  </p>
+                )}
                 {snapshot.deliveries.slice(0, 4).map((del) => (
                   <div
                     key={del.id}
@@ -861,6 +903,20 @@ export const App: React.FC<{
 
             {/* Tarjetas de Bancas */}
             <div className="space-y-2.5">
+              {filteredBranches.length === 0 && (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+                  <p className="text-sm font-bold text-slate-700">
+                    {snapshot.branches.length === 0
+                      ? 'Aún no tienes bancas registradas'
+                      : 'No se encontraron bancas con ese filtro'}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {snapshot.branches.length === 0
+                      ? 'Usa "Nueva Banca", "Pegar Lista (+200)" o importa tu Excel para comenzar.'
+                      : 'Prueba limpiando la búsqueda o el filtro de zona.'}
+                  </p>
+                </div>
+              )}
               {filteredBranches.slice(0, visibleBranchLimit).map((branch) => {
                 const assignedEq = equipmentsByBranch.get(branch.id) ?? [];
                 return (
@@ -1045,6 +1101,16 @@ export const App: React.FC<{
                 </div>
 
                 <div className="space-y-2">
+                  {snapshot.consumables.length === 0 && (
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+                      <p className="text-sm font-bold text-slate-700">
+                        Almacén sin artículos todavía
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Pulsa "+ Nuevo Artículo" para registrar tus rollos, suministros o materiales.
+                      </p>
+                    </div>
+                  )}
                   {snapshot.consumables.map((item) => {
                     const isLow = item.warehouseStock <= item.minStock;
                     return (
@@ -1145,6 +1211,16 @@ export const App: React.FC<{
                 />
 
                 <div className="space-y-2">
+                  {filteredEquipments.length === 0 && (
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
+                      <p className="text-sm font-bold text-slate-700">
+                        Sin equipos registrados
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Pulsa "+ Nuevo Equipo" para registrar impresoras, celulares, routers o UPS con su serial.
+                      </p>
+                    </div>
+                  )}
                   {filteredEquipments.map((eq) => {
                     const assignedBranch = eq.branchId ? branchMap.get(eq.branchId) : undefined;
                     return (

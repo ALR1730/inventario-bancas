@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { DomainError } from '../../src/domain/entities';
-import { createInitialSeedSnapshot } from '../../src/infrastructure/storage/localInventoryRepository';
+import { createTestInventorySnapshot } from '../helpers/inventoryFixture';
 import {
   SupabaseInventoryAdapter,
   USER_INVENTORIES_COLUMNS,
@@ -47,7 +47,7 @@ describe('SupabaseInventoryAdapter — Integration Tests (Protocolo DELTA)', () 
     };
 
     const adapter = new SupabaseInventoryAdapter(gateway);
-    const snapshot = createInitialSeedSnapshot(15);
+    const snapshot = createTestInventorySnapshot(15);
     snapshot.updatedAt = '2026-12-18T16:00:00.000Z';
 
     await expectDomainErrorCode(() => adapter.pullInventory(''), 'VALIDATION_ERROR');
@@ -82,7 +82,7 @@ describe('SupabaseInventoryAdapter — Integration Tests (Protocolo DELTA)', () 
     const mismatchedGateway: SupabaseInventoryTableGateway = {
       selectOwnRow: vi.fn(async () => ({
         user_id: '99999999-e29b-41d4-a716-446655449999',
-        snapshot: createInitialSeedSnapshot(5),
+        snapshot: createTestInventorySnapshot(5),
         version: 1,
         updated_at: '2026-12-18T14:00:00.000Z',
       })),
