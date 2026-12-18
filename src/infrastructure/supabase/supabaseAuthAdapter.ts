@@ -45,10 +45,16 @@ export class SupabaseAuthAdapter implements AuthPort {
   }
 
   async signUp(input: SignUpInput): Promise<AuthSignUpResult> {
+    const redirectTo =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${import.meta.env.BASE_URL}`
+        : undefined;
+
     const { data, error } = await this.client.auth.signUp({
       email: input.email,
       password: input.password,
       options: {
+        emailRedirectTo: redirectTo,
         data: {
           full_name: input.fullName,
         },
