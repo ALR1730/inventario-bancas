@@ -1,19 +1,44 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
+import { AuthSyncService } from './application/authSyncService';
 import { InventoryService } from './application/inventoryService';
 import './index.css';
 import { ExcelJsWorkbookAdapter } from './infrastructure/excel/excelWorkbookAdapter';
 import { XlsxFileSecurityValidator } from './infrastructure/security/fileValidator';
 import { LocalInventoryRepository } from './infrastructure/storage/localInventoryRepository';
+import { LocalSyncMetadataRepository } from './infrastructure/storage/localSyncMetadataRepository';
+import {
+  getSupabaseClient,
+  isSupabaseConfigured,
+} from './infrastructure/supabase/supabaseClient';
+import { SupabaseAuthAdapter } from './infrastructure/supabase/supabaseAuthAdapter';
+import {
+  createSupabaseTableGateway,
+  SupabaseInventoryAdapter,
+} from './infrastructure/supabase/supabaseInventoryAdapter';
 import { DocxReportAdapter } from './infrastructure/word/docxReportAdapter';
 import { App } from './presentation/App';
 
+const repository = new LocalInventoryRepository();
+
 const inventoryService = new InventoryService({
-  repository: new LocalInventoryRepository(),
+  repository,
   excelWorkbook: new ExcelJsWorkbookAdapter(),
   wordReport: new DocxReportAdapter(),
   fileValidator: new XlsxFileSecurityValidator(),
 });
+
+let authSync: AuthSyncService | null = null;
+
+if (isSupabaseConfigured()) {
+  const client = getSupabaseClient();
+  authSync = new AuthSyncService({
+    auth: new SupabaseAuthAdapter(client),
+    cloudInventory: new SupabaseInventoryAdapter(createSupabaseTableGateway(client)),
+    repository,
+    syncMetadata: new LocalSyncMetadataRepository(),
+  });
+}
 
 if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
   window.addEventListener('load', () => {
@@ -25,6 +50,6 @@ if ('serviceWorker' in navigator && window.location.protocol.startsWith('http'))
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App service={inventoryService} />
+    <App service={inventoryService} authSync={authSync} />
   </React.StrictMode>
 );

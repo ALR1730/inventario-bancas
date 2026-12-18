@@ -1,4 +1,9 @@
 import type {
+  AuthUser,
+  CloudInventoryRecord,
+  SyncState,
+} from './authEntities';
+import type {
   AuditRecord,
   Branch,
   DeliveryRecord,
@@ -40,4 +45,38 @@ export interface WordReportPort {
     snapshot: InventorySnapshot,
     filter?: GeneralReportFilter
   ): Promise<Uint8Array>;
+}
+
+export interface SignUpInput {
+  email: string;
+  password: string;
+  fullName: string;
+}
+
+export interface SignInInput {
+  email: string;
+  password: string;
+}
+
+export interface AuthSignUpResult {
+  user: AuthUser | null;
+  requiresEmailConfirmation: boolean;
+}
+
+export interface AuthPort {
+  getCurrentUser(): Promise<AuthUser | null>;
+  signUp(input: SignUpInput): Promise<AuthSignUpResult>;
+  signIn(input: SignInInput): Promise<AuthUser>;
+  signOut(): Promise<void>;
+  onAuthStateChange(listener: (user: AuthUser | null) => void): () => void;
+}
+
+export interface SyncMetadataPort {
+  loadSyncState(): SyncState;
+  saveSyncState(state: SyncState): void;
+}
+
+export interface CloudInventoryPort {
+  pullInventory(userId: string): Promise<CloudInventoryRecord | null>;
+  pushInventory(userId: string, snapshot: InventorySnapshot): Promise<CloudInventoryRecord>;
 }

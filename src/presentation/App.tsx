@@ -3,14 +3,19 @@ import {
   AlertTriangle,
   Building2,
   ClipboardCheck,
+  Cloud,
+  CloudOff,
   Download,
   FileSpreadsheet,
   FileText,
   Home,
+  Loader2,
+  LogOut,
   Package,
   PackagePlus,
   Phone,
   Plus,
+  RefreshCw,
   Search,
   Share2,
   Smartphone,
@@ -19,7 +24,9 @@ import {
   WifiOff,
   Wrench,
 } from 'lucide-react';
+import type { AuthSyncService } from '../application/authSyncService';
 import type { InventoryService } from '../application/inventoryService';
+import type { AuthUser, SyncState } from '../domain/authEntities';
 import type {
   Branch,
   ConsumableItem,
@@ -27,6 +34,7 @@ import type {
   LocationType,
 } from '../domain/entities';
 import { AuditModal } from './components/AuditModal';
+import { AuthScreen } from './components/AuthScreen';
 import {
   BranchFormModal,
   BulkBranchesModal,
@@ -63,8 +71,21 @@ interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
-export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
+export const App: React.FC<{
+  service: InventoryService;
+  authSync?: AuthSyncService | null;
+}> = ({ service, authSync = null }) => {
   const [snapshot, setSnapshot] = useState(() => service.getSnapshot());
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [authChecking, setAuthChecking] = useState(Boolean(authSync));
+  const [syncState, setSyncState] = useState<SyncState>(() =>
+    authSync?.getSyncState() ?? {
+      status: 'IDLE',
+      lastSyncedAt: null,
+      hasPendingLocalChanges: false,
+      errorMessage: null,
+    }
+  );
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [operatorName, setOperatorName] = useState(loadDefaultOperator);
   const [toast, setToast] = useState<ToastBanner | null>(null);
@@ -139,6 +160,117 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
       }
     }
   };
+
+  const syncNow = async (): Promise<void> => {
+    if (!authSync || !currentUser) {
+      return;
+    }
+    const next = await authSync.syncWithCloud(currentUser.id);
+    setSyncState(next);
+    refreshState();
+  };
+
+  const markLocalChange = (): void => {
+    if (!authSync) {
+      return;
+    }
+    const next = authSync.recordLocalChange();
+    setSyncState(next);
+    if (isOnline && currentUser) {
+      void authSync.syncWithCloud(currentUser.id).then((synced) => {
+        setSyncState(synced);
+        if (synced.status === 'SYNCED') {
+          refreshState();
+        }
+      });
+    }
+  };
+
+  const handleLogin = async (email: string, password: string): Promise<void> => {
+    if (!authSync) {
+      return;
+    }
+    const user = await authSync.loginUser({ email, password });
+    setCurrentUser(user);
+    const next = authSync.getSyncState();
+    setSyncState(next);
+    refreshState();
+  };
+
+  const handleRegister = async (
+    fullName: string,
+    email: string,
+    password: string
+  ): Promise<void> => {
+    if (!authSync) {
+      return;
+    }
+    const result = await authSync.registerUser({ fullName, email, password });
+    if (!result.user) {
+      throw new Error(
+        result.requiresEmailConfirmation
+          ? 'Revisa tu correo para confirmar la cuenta antes de entrar.'
+          : 'No se pudo crear la cuenta. Intenta de nuevo.'
+      );
+    }
+    setCurrentUser(result.user);
+    setSyncState(authSync.getSyncState());
+    refreshState();
+  };
+
+  const handleLogout = async (): Promise<void> => {
+    if (!authSync) {
+      return;
+    }
+    await authSync.logoutUser();
+    setCurrentUser(null);
+    setSyncState(authSync.getSyncState());
+  };
+
+  useEffect(() => {
+    if (!authSync) {
+      return;
+    }
+    let mounted = true;
+    void authSync.getCurrentUser().then((user) => {
+      if (!mounted) {
+        return;
+      }
+      setCurrentUser(user);
+      setSyncState(authSync.getSyncState());
+      setAuthChecking(false);
+    });
+    const unsubscribe = authSync.onAuthStateChange((user) => {
+      if (!mounted) {
+        return;
+      }
+      setCurrentUser(user);
+      setSyncState(authSync.getSyncState());
+      if (user) {
+        refreshState();
+      }
+    });
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [authSync]);
+
+  useEffect(() => {
+    if (
+      isOnline &&
+      currentUser &&
+      authSync &&
+      syncState.hasPendingLocalChanges
+    ) {
+      void authSync.syncWithCloud(currentUser.id).then((synced) => {
+        setSyncState(synced);
+        if (synced.status === 'SYNCED') {
+          refreshState();
+        }
+      });
+    }
+  }, [isOnline, currentUser, authSync]);
 
   const kpi = useMemo(() => service.getKpiSummary(), [service, snapshot]);
 
@@ -236,6 +368,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
         bytes: new Uint8Array(ab),
       });
       setSnapshot(imported);
+      markLocalChange();
       setToast({
         message: `Excel importado correctamente (${imported.branches.length} bancas, ${imported.consumables.length} consumibles).`,
       });
@@ -303,6 +436,18 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
     }
   };
 
+  if (authSync && authChecking) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-700" />
+      </div>
+    );
+  }
+
+  if (authSync && !currentUser) {
+    return <AuthScreen onLogin={handleLogin} onRegister={handleRegister} />;
+  }
+
   return (
     <div className="min-h-screen bg-slate-100 pb-24">
       {/* Top Header */}
@@ -318,6 +463,49 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
             </p>
           </div>
           <div className="flex items-center gap-1.5">
+            {authSync && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void syncNow()}
+                  disabled={!isOnline || syncState.status === 'SYNCING'}
+                  title={
+                    syncState.errorMessage ??
+                    (syncState.lastSyncedAt
+                      ? `Última sincronización: ${syncState.lastSyncedAt}`
+                      : 'Sincronizar ahora')
+                  }
+                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+                >
+                  {syncState.status === 'SYNCING' ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : syncState.status === 'SYNCED' ? (
+                    <Cloud className="h-3.5 w-3.5 text-emerald-300" />
+                  ) : syncState.status === 'OFFLINE_PENDING' ? (
+                    <CloudOff className="h-3.5 w-3.5 text-amber-300" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {syncState.status === 'SYNCED'
+                      ? 'Sincronizado'
+                      : syncState.status === 'OFFLINE_PENDING'
+                        ? 'Pendiente subir'
+                        : syncState.status === 'ERROR'
+                          ? 'Error nube'
+                          : 'Sincronizar'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  title="Cerrar sesión"
+                  className="rounded-lg bg-white/10 p-2 text-white"
+                >
+                  <LogOut className="h-4 w-4" />
+                </button>
+              </>
+            )}
             {!isOnline && (
               <span className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1.5 text-[11px] font-bold text-amber-200">
                 <WifiOff className="h-3.5 w-3.5" /> Offline
@@ -1275,6 +1463,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
           onSaveOperator={saveOperator}
           onSubmit={(input) => {
             const created = service.registerDelivery(input);
+            markLocalChange();
             refreshState();
             setIsDeliveryOpen(false);
             setToast({
@@ -1299,6 +1488,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
           onSaveOperator={saveOperator}
           onSubmit={(input) => {
             const created = service.registerAudit(input);
+            markLocalChange();
             refreshState();
             setAuditModalConfig({ open: false, targetType: 'BANCA' });
             setToast({
@@ -1317,6 +1507,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
           defaultOperator={operatorName}
           onSubmit={(input) => {
             const created = service.registerWarehouseEntry(input);
+            markLocalChange();
             saveOperator(input.registeredBy);
             refreshState();
             setIsWarehouseEntryOpen(false);
@@ -1331,6 +1522,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
           initial={editingBranch}
           onSubmit={(input) => {
             const saved = service.upsertBranch(input);
+            markLocalChange();
             refreshState();
             setIsBranchModalOpen(false);
             setToast({ message: `Banca ${saved.code} guardada.` });
@@ -1343,6 +1535,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
         <BulkBranchesModal
           onSubmit={(rawText) => {
             const res = service.bulkImportBranchesFromText(rawText);
+            markLocalChange();
             refreshState();
             setIsBulkModalOpen(false);
             setToast({
@@ -1358,6 +1551,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
           initial={editingConsumable}
           onSubmit={(input) => {
             const saved = service.upsertConsumable(input);
+            markLocalChange();
             refreshState();
             setIsConsumableModalOpen(false);
             setToast({ message: `Artículo ${saved.code} actualizado.` });
@@ -1372,6 +1566,7 @@ export const App: React.FC<{ service: InventoryService }> = ({ service }) => {
           initial={editingEquipment}
           onSubmit={(input) => {
             const saved = service.upsertEquipment(input);
+            markLocalChange();
             refreshState();
             setIsEquipmentModalOpen(false);
             setToast({ message: `Equipo ${saved.assetCode} (${saved.serialNumber}) guardado.` });

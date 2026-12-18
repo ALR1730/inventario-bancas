@@ -11,6 +11,7 @@
     "generate:files": "tsx scripts/generateDeliverables.ts"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.1",
     "docx": "^9.5.1",
     "exceljs": "^4.4.0",
     "lucide-react": "^0.511.0",

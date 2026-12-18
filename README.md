@@ -21,3 +21,11 @@ Aplicación web móvil rápida (PWA offline-first) + Libro Maestro de Excel (`.x
 3. **Cargar tus +200 bancas reales en segundos:**
    - Opción A: Edita la hoja `Directorio_Bancas` en `Inventario-Almacen-y-Bancas.xlsx` desde tu PC y súbelo en la pestaña **Excel / Word → Importar Excel (.xlsx)**.
    - Opción B: En la pestaña **Bancas → Pegar Lista (+200)** pega las filas copiadas directamente desde cualquier Excel o texto (`Código | Nombre | Zona | Dirección | Encargado | Teléfono`).
+
+## Registro de usuario y sincronización en la nube (Supabase)
+Cuando las variables `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` están configuradas en el build, la app muestra una pantalla de **Iniciar Sesión / Crear Cuenta** y sincroniza el inventario completo entre celular y PC.
+
+1. Crea un proyecto gratuito en Supabase y ejecuta la migración `supabase/migrations/20261218000001_create_user_inventories.sql` en el SQL Editor (crea `public.user_inventories` con Row Level Security por usuario).
+2. Copia `.env.example` a `.env` y completa la URL y la clave pública (anon) de **Project Settings → API**.
+3. Configura las mismas dos variables en Vercel (Project → Settings → Environment Variables) y en GitHub (Repository → Settings → Secrets and variables → Actions → Variables) para que GitHub Pages compile con acceso a la nube.
+4. Reconstruye y despliega (`npm run build`). Sin estas variables la app sigue funcionando en modo local/offline con exportación e importación manual de Excel.
