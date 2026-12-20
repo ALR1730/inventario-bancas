@@ -11,8 +11,24 @@
     <link rel="apple-touch-icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <title>Inventario Almacén y +200 Bancas — Excel &amp; Word</title>
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('alr_inv_theme_v1');
+          var isDark =
+            saved === 'dark' ||
+            (saved !== 'light' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          document.documentElement.classList.toggle('dark', isDark);
+          document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', isDark ? '#020617' : '#0b1f3a');
+        } catch (e) {}
+      })();
+    </script>
   </head>
-  <body class="bg-slate-100 text-slate-900 antialiased selection:bg-blue-600 selection:text-white">
+  <body class="bg-slate-100 text-slate-900 antialiased transition-colors duration-200 selection:bg-blue-600 selection:text-white dark:bg-slate-950 dark:text-slate-100">
     <div id="root"></div>
     <script type="module" src="./src/main.tsx"></script>
   </body>

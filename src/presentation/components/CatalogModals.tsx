@@ -15,6 +15,17 @@ import type {
 } from '../../domain/entities';
 import { parseCoordinatesFromText, type GeoPoint } from '../../domain/geo';
 
+const MODAL_BACKDROP =
+  'fixed inset-0 z-50 flex items-end justify-center bg-slate-950/70 backdrop-blur-xs sm:items-center sm:p-4';
+const MODAL_CARD =
+  'flex max-h-[92vh] w-full flex-col rounded-t-2xl border border-slate-200 bg-white shadow-2xl sm:rounded-2xl dark:border-slate-800 dark:bg-slate-900';
+const MODAL_HEADER =
+  'flex items-center justify-between rounded-t-2xl border-b border-slate-200 bg-[#0b1f3a] px-4 py-3 text-white dark:border-slate-800 dark:bg-slate-950';
+const FIELD_INPUT =
+  'w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-400';
+const ERROR_BOX =
+  'rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs font-semibold text-red-700 dark:border-red-900/60 dark:bg-red-950/50 dark:text-red-300';
+
 export const WarehouseEntryModal: React.FC<{
   consumables: ConsumableItem[];
   defaultOperator: string;
@@ -42,56 +53,74 @@ export const WarehouseEntryModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between bg-[#0b1f3a] px-4 py-3 text-white rounded-t-2xl">
+    <div className={MODAL_BACKDROP}>
+      <div className={`${MODAL_CARD} max-w-lg`}>
+        <div className={MODAL_HEADER}>
           <h2 className="text-base font-bold">Entrada de Mercancía al Almacén</h2>
-          <button type="button" onClick={onClose} className="p-1">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>
         </div>
         <form onSubmit={handleSave} className="space-y-3 overflow-y-auto p-4">
-          {err && <p className="rounded-lg bg-red-50 p-2.5 text-xs font-semibold text-red-700">{err}</p>}
+          {err && <p className={ERROR_BOX}>{err}</p>}
           <div className="grid grid-cols-2 gap-2.5">
             <div>
-              <label className="mb-1 block text-xs font-semibold">Fecha Entrada</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Fecha Entrada
+              </label>
               <input
                 type="date"
                 required
                 value={date}
                 onChange={(e) => setDate(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={FIELD_INPUT}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Registrado Por</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Registrado Por
+              </label>
               <input
                 type="text"
                 required
                 value={registeredBy}
                 onChange={(e) => setRegisteredBy(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={FIELD_INPUT}
               />
             </div>
           </div>
           <div>
-            <label className="mb-1 block text-xs font-semibold">Suplidor u Origen</label>
+            <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Suplidor u Origen
+            </label>
             <input
               type="text"
               required
               value={supplierOrSource}
               onChange={(e) => setSupplierOrSource(e.target.value)}
               placeholder="Ej. Compra suplidor / Reabastecimiento central"
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
           </div>
           <div className="space-y-2">
-            <p className="text-xs font-bold text-slate-600 uppercase">Cantidades que Ingresan</p>
+            <p className="text-xs font-bold text-slate-600 uppercase dark:text-slate-300">
+              Cantidades que Ingresan
+            </p>
+            {consumables.length === 0 && (
+              <p className="rounded-lg border border-dashed border-slate-300 p-3 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                Registra al menos un consumible en Almacén antes de cargar entradas.
+              </p>
+            )}
             {consumables.map((c) => (
-              <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-200 p-2">
+              <div
+                key={c.id}
+                className="flex items-center justify-between rounded-lg border border-slate-200 bg-white p-2 dark:border-slate-700 dark:bg-slate-800/60"
+              >
                 <div>
-                  <p className="text-sm font-semibold">{c.name}</p>
-                  <p className="text-xs text-slate-500">Actual: {c.warehouseStock} {c.unit}</p>
+                  <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">{c.name}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Actual: {c.warehouseStock} {c.unit}
+                  </p>
                 </div>
                 <input
                   type="number"
@@ -104,7 +133,7 @@ export const WarehouseEntryModal: React.FC<{
                       [c.id]: Math.max(0, Number(e.target.value) || 0),
                     }))
                   }
-                  className="h-9 w-20 rounded-lg border border-slate-300 text-center text-sm font-bold"
+                  className="h-9 w-20 rounded-lg border border-slate-300 bg-white text-center text-sm font-bold text-slate-900 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
                 />
               </div>
             ))}
@@ -114,11 +143,11 @@ export const WarehouseEntryModal: React.FC<{
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Factura o notas..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
+            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 dark:hover:bg-blue-500"
           >
             Guardar Entrada a Almacén
           </button>
@@ -216,30 +245,30 @@ export const BranchFormModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
-      <div className="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between bg-[#0b1f3a] px-4 py-3 text-white rounded-t-2xl">
+    <div className={MODAL_BACKDROP}>
+      <div className={`${MODAL_CARD} max-w-md`}>
+        <div className={MODAL_HEADER}>
           <h2 className="text-base font-bold">{initial ? 'Editar Banca' : 'Nueva Banca'}</h2>
-          <button type="button" onClick={onClose} className="p-1">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>
         </div>
         <form onSubmit={handleSave} className="space-y-2.5 overflow-y-auto p-4">
-          {err && <p className="rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-700">{err}</p>}
+          {err && <p className={ERROR_BOX}>{err}</p>}
           <div className="grid grid-cols-2 gap-2">
             <input
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Código (ej. B-206)"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
             <input
               required
               value={zone}
               onChange={(e) => setZone(e.target.value)}
               placeholder="Zona / Ruta"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
           </div>
           <input
@@ -247,34 +276,33 @@ export const BranchFormModal: React.FC<{
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Nombre de la Banca / Sucursal"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <input
             value={address}
             onChange={(e) => setAddress(e.target.value)}
             placeholder="Dirección"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <div className="grid grid-cols-2 gap-2">
             <input
               value={contactName}
               onChange={(e) => setContactName(e.target.value)}
               placeholder="Encargado / Banquera"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
             <input
               value={contactPhone}
               onChange={(e) => setContactPhone(e.target.value)}
               placeholder="Teléfono"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
           </div>
 
-          {/* Bloque de ubicación GPS / Google Maps */}
-          <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3">
+          <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3 dark:border-blue-900/70 dark:bg-blue-950/35">
             <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1 text-xs font-extrabold text-blue-950">
-                <MapPin className="h-3.5 w-3.5 text-blue-600" /> Ubicación en Mapa (Opcional)
+              <span className="flex items-center gap-1 text-xs font-extrabold text-blue-950 dark:text-blue-200">
+                <MapPin className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" /> Ubicación en Mapa (Opcional)
               </span>
               <button
                 type="button"
@@ -291,7 +319,7 @@ export const BranchFormModal: React.FC<{
               value={locationInput}
               onChange={(e) => handleLocationInputChange(e.target.value)}
               placeholder="Pegar link de WhatsApp / Google Maps o lat, lng..."
-              className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs"
+              className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 dark:border-blue-800 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
             <div className="grid grid-cols-2 gap-2">
               <input
@@ -299,14 +327,14 @@ export const BranchFormModal: React.FC<{
                 value={latText}
                 onChange={(e) => setLatText(e.target.value)}
                 placeholder="Latitud (ej. 18.4539)"
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
               <input
                 type="text"
                 value={lngText}
                 onChange={(e) => setLngText(e.target.value)}
                 placeholder="Longitud (ej. -69.3086)"
-                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
               />
             </div>
           </div>
@@ -316,11 +344,11 @@ export const BranchFormModal: React.FC<{
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Notas..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
+            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 dark:hover:bg-blue-500"
           >
             Guardar Banca
           </button>
@@ -347,18 +375,19 @@ export const BulkBranchesModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
-      <div className="w-full max-w-lg rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between bg-[#0b1f3a] px-4 py-3 text-white rounded-t-2xl">
+    <div className={MODAL_BACKDROP}>
+      <div className={`${MODAL_CARD} max-w-lg`}>
+        <div className={MODAL_HEADER}>
           <h2 className="text-base font-bold">Pegar Lista Masiva de Bancas (+200)</h2>
-          <button type="button" onClick={onClose} className="p-1">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <form onSubmit={handleImport} className="space-y-3 p-4">
-          {err && <p className="rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-700">{err}</p>}
-          <p className="text-xs text-slate-600">
-            Copia y pega desde Excel o texto (una banca por línea, separada por tabulación o <code>|</code>):
+        <form onSubmit={handleImport} className="space-y-3 overflow-y-auto p-4">
+          {err && <p className={ERROR_BOX}>{err}</p>}
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Copia y pega desde Excel o texto (una banca por línea, separada por tabulación o{' '}
+            <code className="rounded bg-slate-100 px-1 dark:bg-slate-800">|</code>):
             <br />
             <strong>Código | Nombre | Zona | Dirección | Encargado | Teléfono | Latitud | Longitud</strong>
             <br />
@@ -370,11 +399,11 @@ export const BulkBranchesModal: React.FC<{
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={'B-001 | Banca Centro 1 | Zona Centro | Calle Duarte 10 | María | 809-555-0001\nB-002 | Banca Villa | Villa Cesarina | Calle 5 | José | 829-555-0002'}
-            className="w-full rounded-lg border border-slate-300 p-2.5 font-mono text-xs"
+            className="w-full rounded-lg border border-slate-300 bg-white p-2.5 font-mono text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
           />
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
+            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 dark:hover:bg-blue-500"
           >
             Importar / Actualizar Bancas
           </button>
@@ -407,32 +436,32 @@ export const ConsumableFormModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between bg-[#0b1f3a] px-4 py-3 text-white rounded-t-2xl">
+    <div className={MODAL_BACKDROP}>
+      <div className={`${MODAL_CARD} max-w-md`}>
+        <div className={MODAL_HEADER}>
           <h2 className="text-base font-bold">
             {initial ? 'Editar Consumible' : 'Nuevo Consumible en Almacén'}
           </h2>
-          <button type="button" onClick={onClose} className="p-1">
+          <button type="button" onClick={onClose} className="rounded-lg p-1 hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <form onSubmit={handleSave} className="space-y-2.5 p-4">
-          {err && <p className="rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-700">{err}</p>}
+        <form onSubmit={handleSave} className="space-y-2.5 overflow-y-auto p-4">
+          {err && <p className={ERROR_BOX}>{err}</p>}
           <div className="grid grid-cols-2 gap-2">
             <input
               required
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Código (ej. CON-007)"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
             <input
               required
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
               placeholder="Unidad (rollo, caja...)"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
           </div>
           <input
@@ -440,42 +469,46 @@ export const ConsumableFormModal: React.FC<{
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Nombre del artículo / mercancía"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <input
             required
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             placeholder="Categoría"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="mb-1 block text-xs font-semibold">Stock Actual</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Stock Actual
+              </label>
               <input
                 type="number"
                 min={0}
                 required
                 value={warehouseStock}
                 onChange={(e) => setWarehouseStock(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={FIELD_INPUT}
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold">Stock Mínimo (Alerta)</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Stock Mínimo (Alerta)
+              </label>
               <input
                 type="number"
                 min={0}
                 required
                 value={minStock}
                 onChange={(e) => setMinStock(Math.max(0, Number(e.target.value) || 0))}
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                className={FIELD_INPUT}
               />
             </div>
           </div>
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
+            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 dark:hover:bg-blue-500"
           >
             Guardar Consumible
           </button>
@@ -523,30 +556,32 @@ export const EquipmentFormModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
-        <div className="flex items-center justify-between bg-[#0b1f3a] px-4 py-3 text-white rounded-t-2xl">
-          <h2 className="text-base font-bold">{initial ? 'Editar Equipo' : 'Registrar Equipo con Serial'}</h2>
-          <button type="button" onClick={onClose} className="p-1">
+    <div className={MODAL_BACKDROP}>
+      <div className={`${MODAL_CARD} max-w-md`}>
+        <div className={MODAL_HEADER}>
+          <h2 className="text-base font-bold">
+            {initial ? 'Editar Equipo' : 'Registrar Equipo con Serial'}
+          </h2>
+          <button type="button" onClick={onClose} className="rounded-lg p-1 hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <form onSubmit={handleSave} className="space-y-2.5 p-4">
-          {err && <p className="rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-700">{err}</p>}
+        <form onSubmit={handleSave} className="space-y-2.5 overflow-y-auto p-4">
+          {err && <p className={ERROR_BOX}>{err}</p>}
           <div className="grid grid-cols-2 gap-2">
             <input
               required
               value={assetCode}
               onChange={(e) => setAssetCode(e.target.value)}
               placeholder="Código (ej. EQ-0010)"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
             <input
               required
               value={serialNumber}
               onChange={(e) => setSerialNumber(e.target.value)}
               placeholder="Serial único"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
           </div>
           <input
@@ -554,7 +589,7 @@ export const EquipmentFormModal: React.FC<{
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="Equipo (ej. Impresora Térmica Epson)"
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -562,20 +597,20 @@ export const EquipmentFormModal: React.FC<{
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               placeholder="Categoría"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
             <input
               value={brandModel}
               onChange={(e) => setBrandModel(e.target.value)}
               placeholder="Marca / Modelo"
-              className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             />
           </div>
           <div className="grid grid-cols-2 gap-2">
             <select
               value={condition}
               onChange={(e) => setCondition(e.target.value as EquipmentCondition)}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              className={FIELD_INPUT}
             >
               <option value="OPERATIVO">OPERATIVO</option>
               <option value="AVERIADO">AVERIADO</option>
@@ -585,7 +620,7 @@ export const EquipmentFormModal: React.FC<{
             <select
               value={locationType}
               onChange={(e) => setLocationType(e.target.value as LocationType)}
-              className="rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              className={FIELD_INPUT}
             >
               <option value="ALMACEN">En Almacén</option>
               <option value="BANCA">Asignado a Banca</option>
@@ -595,7 +630,7 @@ export const EquipmentFormModal: React.FC<{
             <select
               value={branchId}
               onChange={(e) => setBranchId(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              className={FIELD_INPUT}
             >
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
@@ -609,11 +644,11 @@ export const EquipmentFormModal: React.FC<{
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             placeholder="Notas del equipo..."
-            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            className={FIELD_INPUT}
           />
           <button
             type="submit"
-            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white"
+            className="w-full rounded-xl bg-blue-600 py-3 text-sm font-bold text-white hover:bg-blue-700 dark:hover:bg-blue-500"
           >
             Guardar Equipo
           </button>

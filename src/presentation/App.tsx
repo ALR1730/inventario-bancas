@@ -13,6 +13,7 @@ import {
   LogOut,
   Map as MapIcon,
   MapPin,
+  Moon,
   Package,
   PackagePlus,
   Phone,
@@ -21,6 +22,7 @@ import {
   Search,
   Share2,
   Smartphone,
+  Sun,
   Truck,
   Upload,
   WifiOff,
@@ -54,6 +56,15 @@ import {
   shareOrDownloadBinary,
   triggerBinaryDownload,
 } from './downloadHelper';
+import {
+  applyThemeToDocument,
+  getNextTheme,
+  getSystemPrefersDark,
+  loadThemePreference,
+  resolveEffectiveTheme,
+  saveThemePreference,
+  type ThemeMode,
+} from './themeHelper';
 
 type TabKey = 'home' | 'branches' | 'map' | 'warehouse' | 'reports';
 
@@ -100,6 +111,31 @@ export const App: React.FC<{
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+
+  // Tema claro/oscuro global
+  const [themeMode, setThemeMode] = useState<ThemeMode>(loadThemePreference);
+  const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(getSystemPrefersDark);
+  const resolvedTheme = resolveEffectiveTheme(themeMode, systemPrefersDark);
+
+  useEffect(() => {
+    applyThemeToDocument(resolvedTheme);
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (event: MediaQueryListEvent) => setSystemPrefersDark(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const handleToggleTheme = () => {
+    const next = getNextTheme(resolvedTheme);
+    setThemeMode(next);
+    saveThemePreference(next);
+  };
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -482,31 +518,51 @@ export const App: React.FC<{
 
   if (authSync && authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-100">
-        <Loader2 className="h-8 w-8 animate-spin text-blue-700" />
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 dark:bg-slate-950">
+        <Loader2 className="h-8 w-8 animate-spin text-blue-700 dark:text-blue-400" />
       </div>
     );
   }
 
   if (authSync && !currentUser) {
-    return <AuthScreen onLogin={handleLogin} onRegister={handleRegister} />;
+    return (
+      <AuthScreen
+        theme={resolvedTheme}
+        onToggleTheme={handleToggleTheme}
+        onLogin={handleLogin}
+        onRegister={handleRegister}
+      />
+    );
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 pb-24">
+    <div className="min-h-screen bg-slate-100 pb-24 transition-colors dark:bg-slate-950">
       {/* Top Header */}
-      <header className="sticky top-0 z-30 bg-[#0b1f3a] px-4 py-3 text-white shadow-md">
+      <header className="sticky top-0 z-30 border-b border-transparent bg-[#0b1f3a] px-3 py-3 text-white shadow-md sm:px-4 dark:border-slate-800 dark:bg-slate-900">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-2">
-          <div>
-            <h1 className="text-base font-extrabold tracking-tight sm:text-lg">
+          <div className="min-w-0">
+            <h1 className="truncate text-base font-extrabold tracking-tight sm:text-lg">
               Inventario Almacén &amp; Bancas
             </h1>
-            <p className="text-xs text-blue-200">
+            <p className="truncate text-xs text-blue-200 dark:text-slate-400">
               {kpi.activeBranches} bancas activas · Últ. lev. almacén:{' '}
               {kpi.lastWarehouseAuditDate ?? 'Pendiente'}
             </p>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleTheme}
+              title={resolvedTheme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              aria-label={resolvedTheme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              className="rounded-lg bg-white/10 p-2 text-white transition hover:bg-white/20"
+            >
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4 text-amber-300" />
+              ) : (
+                <Moon className="h-4 w-4 text-blue-200" />
+              )}
+            </button>
             {authSync && (
               <>
                 <button
@@ -519,7 +575,7 @@ export const App: React.FC<{
                       ? `Última sincronización: ${syncState.lastSyncedAt}`
                       : 'Sincronizar ahora')
                   }
-                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"
+                  className="flex items-center gap-1 rounded-lg bg-white/10 px-2 py-1.5 text-[11px] font-bold text-white transition hover:bg-white/20 disabled:opacity-50"
                 >
                   {syncState.status === 'SYNCING' ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -544,7 +600,8 @@ export const App: React.FC<{
                   type="button"
                   onClick={() => void handleLogout()}
                   title="Cerrar sesión"
-                  className="rounded-lg bg-white/10 p-2 text-white"
+                  aria-label="Cerrar sesión"
+                  className="rounded-lg bg-white/10 p-2 text-white transition hover:bg-white/20"
                 >
                   <LogOut className="h-4 w-4" />
                 </button>
@@ -571,15 +628,15 @@ export const App: React.FC<{
             <button
               type="button"
               onClick={() => handleExportExcel(false)}
-              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-500"
+              className="hidden items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-emerald-500 sm:flex"
             >
               <FileSpreadsheet className="h-4 w-4" />
-              <span className="hidden sm:inline">Exportar</span> Excel
+              Excel
             </button>
             <button
               type="button"
               onClick={() => handleDownloadGeneralWord(false)}
-              className="flex items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-500"
+              className="hidden items-center gap-1.5 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-500 sm:flex"
             >
               <FileText className="h-4 w-4" />
               Word
@@ -591,20 +648,20 @@ export const App: React.FC<{
       {/* Main Content */}
       <main className="mx-auto max-w-4xl space-y-4 p-3 sm:p-4">
         {busyMessage && (
-          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-800">
+          <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-bold text-blue-800 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">
             {busyMessage}
           </div>
         )}
 
         {toast && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-950 shadow-xs dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">
             <span className="font-semibold">{toast.message}</span>
             <div className="flex items-center gap-2">
               {toast.onWordAction && toast.wordActionLabel && (
                 <button
                   type="button"
                   onClick={toast.onWordAction}
-                  className="flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white"
+                  className="flex items-center gap-1 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-bold text-white dark:bg-blue-600"
                 >
                   <FileText className="h-3.5 w-3.5" />
                   {toast.wordActionLabel}
@@ -613,7 +670,7 @@ export const App: React.FC<{
               <button
                 type="button"
                 onClick={() => setToast(null)}
-                className="text-xs font-bold text-slate-500 underline"
+                className="text-xs font-bold text-slate-500 underline dark:text-slate-400"
               >
                 Cerrar
               </button>
@@ -632,7 +689,7 @@ export const App: React.FC<{
                   setDeliveryTargetBranchId(null);
                   setIsDeliveryOpen(true);
                 }}
-                className="flex flex-col items-start gap-2 rounded-2xl bg-blue-600 p-4 text-left text-white shadow-md active:scale-[0.98]"
+                className="flex flex-col items-start gap-2 rounded-2xl bg-blue-600 p-4 text-left text-white shadow-md transition active:scale-[0.98] dark:bg-blue-700 dark:hover:bg-blue-600"
               >
                 <Truck className="h-6 w-6 text-blue-200" />
                 <div>
@@ -644,7 +701,7 @@ export const App: React.FC<{
               <button
                 type="button"
                 onClick={() => setAuditModalConfig({ open: true, targetType: 'BANCA' })}
-                className="flex flex-col items-start gap-2 rounded-2xl bg-emerald-700 p-4 text-left text-white shadow-md active:scale-[0.98]"
+                className="flex flex-col items-start gap-2 rounded-2xl bg-emerald-700 p-4 text-left text-white shadow-md transition active:scale-[0.98] dark:bg-emerald-700 dark:hover:bg-emerald-600"
               >
                 <ClipboardCheck className="h-6 w-6 text-emerald-200" />
                 <div>
@@ -656,7 +713,7 @@ export const App: React.FC<{
               <button
                 type="button"
                 onClick={() => setAuditModalConfig({ open: true, targetType: 'ALMACEN' })}
-                className="flex flex-col items-start gap-2 rounded-2xl bg-[#0b1f3a] p-4 text-left text-white shadow-md active:scale-[0.98]"
+                className="flex flex-col items-start gap-2 rounded-2xl bg-[#0b1f3a] p-4 text-left text-white shadow-md transition active:scale-[0.98] dark:border dark:border-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700"
               >
                 <Package className="h-6 w-6 text-slate-300" />
                 <div>
@@ -668,28 +725,32 @@ export const App: React.FC<{
               <button
                 type="button"
                 onClick={() => setIsWarehouseEntryOpen(true)}
-                className="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-left text-slate-800 shadow-xs active:scale-[0.98]"
+                className="flex flex-col items-start gap-2 rounded-2xl border border-slate-200 bg-white p-4 text-left text-slate-800 shadow-xs transition active:scale-[0.98] dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"
               >
-                <PackagePlus className="h-6 w-6 text-blue-600" />
+                <PackagePlus className="h-6 w-6 text-blue-600 dark:text-blue-400" />
                 <div>
                   <p className="text-sm font-extrabold">Entrada a Almacén</p>
-                  <p className="text-[11px] text-slate-500">Ingresar stock nuevo</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Ingresar stock nuevo</p>
                 </div>
               </button>
             </section>
 
             {/* KPIs */}
             <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                <p className="text-xs font-semibold text-slate-500">Bancas Activas</p>
-                <p className="mt-1 text-2xl font-black text-slate-900">{kpi.activeBranches}</p>
-                <p className="text-xs text-emerald-700">
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Bancas Activas</p>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-slate-100">
+                  {kpi.activeBranches}
+                </p>
+                <p className="text-xs text-emerald-700 dark:text-emerald-400">
                   {kpi.auditedBranchesCount} con levantamiento
                 </p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                <p className="text-xs font-semibold text-slate-500">Pendientes Levantar</p>
-                <p className="mt-1 text-2xl font-black text-amber-600">
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Pendientes Levantar
+                </p>
+                <p className="mt-1 text-2xl font-black text-amber-600 dark:text-amber-400">
                   {kpi.pendingAuditBranchesCount}
                 </p>
                 <button
@@ -698,26 +759,28 @@ export const App: React.FC<{
                     setOnlyPendingAudit(true);
                     setActiveTab('branches');
                   }}
-                  className="text-xs font-bold text-blue-600 underline"
+                  className="text-xs font-bold text-blue-600 underline dark:text-blue-400"
                 >
                   Ver listado
                 </button>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                <p className="text-xs font-semibold text-slate-500">Equipos con Serial</p>
-                <p className="mt-1 text-2xl font-black text-slate-900">
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  Equipos con Serial
+                </p>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-slate-100">
                   {kpi.totalEquipmentCount}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {kpi.equipmentInWarehouseCount} almacén · {kpi.equipmentInBranchesCount} bancas
                 </p>
               </div>
-              <div className="rounded-2xl border border-slate-200 bg-white p-3.5">
-                <p className="text-xs font-semibold text-slate-500">Movimientos</p>
-                <p className="mt-1 text-2xl font-black text-slate-900">
+              <div className="rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">Movimientos</p>
+                <p className="mt-1 text-2xl font-black text-slate-900 dark:text-slate-100">
                   {kpi.totalDeliveries + kpi.totalAudits}
                 </p>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {kpi.totalDeliveries} entregas · {kpi.totalAudits} levantamientos
                 </p>
               </div>
@@ -725,9 +788,9 @@ export const App: React.FC<{
 
             {/* Alertas de stock bajo en almacén */}
             {kpi.lowStockConsumablesCount > 0 && (
-              <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5">
-                <div className="mb-2 flex items-center gap-2 text-amber-900">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+              <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 dark:border-amber-900/70 dark:bg-amber-950/35">
+                <div className="mb-2 flex items-center gap-2 text-amber-900 dark:text-amber-300">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
                   <h2 className="text-xs font-extrabold uppercase">
                     Alertas de Stock Bajo en Almacén ({kpi.lowStockConsumablesCount})
                   </h2>
@@ -738,12 +801,12 @@ export const App: React.FC<{
                     .map((item) => (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs"
+                        className="flex items-center justify-between rounded-xl bg-white px-3 py-2 text-xs dark:border dark:border-slate-800 dark:bg-slate-900"
                       >
-                        <span className="font-bold text-slate-800">
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
                           {item.code} · {item.name}
                         </span>
-                        <span className="font-extrabold text-red-600">
+                        <span className="font-extrabold text-red-600 dark:text-red-400">
                           Quedan {item.warehouseStock} {item.unit} (mín. {item.minStock})
                         </span>
                       </div>
@@ -752,16 +815,16 @@ export const App: React.FC<{
               </section>
             )}
 
-            {/* Últimos movimientos con descarga directa de Word */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
+            {/* Últimos movimientos */}
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="text-sm font-extrabold text-slate-800">
+                <h2 className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
                   Últimas Entregas y Levantamientos
                 </h2>
                 <button
                   type="button"
                   onClick={() => setActiveTab('reports')}
-                  className="text-xs font-bold text-blue-600"
+                  className="text-xs font-bold text-blue-600 dark:text-blue-400"
                 >
                   Ver todos ({snapshot.deliveries.length + snapshot.audits.length})
                 </button>
@@ -769,23 +832,23 @@ export const App: React.FC<{
 
               <div className="space-y-2">
                 {snapshot.deliveries.length === 0 && snapshot.audits.length === 0 && (
-                  <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">
+                  <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
                     Todavía no hay entregas ni levantamientos registrados. Comienza agregando tus bancas o artículos del almacén.
                   </p>
                 )}
                 {snapshot.deliveries.slice(0, 4).map((del) => (
                   <div
                     key={del.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60"
                   >
                     <div>
-                      <span className="inline-block rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                      <span className="inline-block rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800 dark:bg-blue-950/70 dark:text-blue-300">
                         ENTREGA · {del.date}
                       </span>
-                      <p className="mt-1 text-sm font-bold text-slate-800">
+                      <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">
                         {del.branchCode} — {del.branchName}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Folio {del.folio} · Recibió: {del.receivedBy}
                       </p>
                     </div>
@@ -803,25 +866,25 @@ export const App: React.FC<{
                 {snapshot.audits.slice(0, 4).map((aud) => (
                   <div
                     key={aud.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-100 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-800/60"
                   >
                     <div>
-                      <span className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                      <span className="inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300">
                         LEVANTAMIENTO · {aud.date}
                       </span>
-                      <p className="mt-1 text-sm font-bold text-slate-800">
+                      <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-100">
                         {aud.targetType === 'ALMACEN'
                           ? 'Almacén Central'
                           : `${aud.branchCode} — ${aud.branchName}`}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Folio {aud.folio} · Auditor: {aud.auditedBy}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => handleDownloadAuditWord(aud.id, aud.folio)}
-                      className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"
+                      className="flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white dark:bg-emerald-600"
                     >
                       <FileText className="h-3.5 w-3.5" />
                       Acta Word
@@ -837,14 +900,14 @@ export const App: React.FC<{
         {activeTab === 'branches' && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-slate-900">
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-slate-100">
                 Directorio de Bancas ({filteredBranches.length} de {snapshot.branches.length})
               </h2>
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => setIsBulkModalOpen(true)}
-                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700"
+                  className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
                   Pegar Lista (+200)
                 </button>
@@ -855,7 +918,7 @@ export const App: React.FC<{
                     setNewBranchInitialCoords(null);
                     setIsBranchModalOpen(true);
                   }}
-                  className="flex items-center gap-1 rounded-xl bg-[#0b1f3a] px-3 py-2 text-xs font-bold text-white"
+                  className="flex items-center gap-1 rounded-xl bg-[#0b1f3a] px-3 py-2 text-xs font-bold text-white dark:bg-blue-600"
                 >
                   <Plus className="h-4 w-4" /> Nueva Banca
                 </button>
@@ -863,9 +926,9 @@ export const App: React.FC<{
             </div>
 
             {/* Buscador instantáneo */}
-            <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-xs space-y-2.5">
+            <div className="space-y-2.5 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-slate-400" />
+                <Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-slate-400 dark:text-slate-500" />
                 <input
                   type="text"
                   value={branchQuery}
@@ -874,7 +937,7 @@ export const App: React.FC<{
                     setVisibleBranchLimit(40);
                   }}
                   placeholder="Buscar rápido por # (ej. 045), código B-045, nombre, encargado..."
-                  className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm focus:border-blue-600 focus:bg-white focus:outline-none"
+                  className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:bg-white focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-blue-400 dark:focus:bg-slate-900"
                 />
               </div>
 
@@ -885,7 +948,7 @@ export const App: React.FC<{
                     setSelectedZone(e.target.value);
                     setVisibleBranchLimit(40);
                   }}
-                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                  className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <option value="">Todas las Zonas ({zones.length})</option>
                   {zones.map((z) => (
@@ -901,7 +964,7 @@ export const App: React.FC<{
                   className={`rounded-lg px-3 py-1.5 text-xs font-bold ${
                     onlyPendingAudit
                       ? 'bg-amber-600 text-white'
-                      : 'border border-slate-300 bg-white text-slate-700'
+                      : 'border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
                   }`}
                 >
                   Sin levantamiento ({kpi.pendingAuditBranchesCount})
@@ -912,13 +975,13 @@ export const App: React.FC<{
             {/* Tarjetas de Bancas */}
             <div className="space-y-2.5">
               {filteredBranches.length === 0 && (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
-                  <p className="text-sm font-bold text-slate-700">
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-900">
+                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
                     {snapshot.branches.length === 0
                       ? 'Aún no tienes bancas registradas'
                       : 'No se encontraron bancas con ese filtro'}
                   </p>
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     {snapshot.branches.length === 0
                       ? 'Usa "Nueva Banca", "Pegar Lista (+200)" o importa tu Excel para comenzar.'
                       : 'Prueba limpiando la búsqueda o el filtro de zona.'}
@@ -930,28 +993,28 @@ export const App: React.FC<{
                 return (
                   <div
                     key={branch.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs"
+                    className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="rounded-md bg-[#0b1f3a] px-2 py-0.5 text-xs font-extrabold text-white">
+                          <span className="rounded-md bg-[#0b1f3a] px-2 py-0.5 text-xs font-extrabold text-white dark:bg-blue-950 dark:text-blue-200 dark:ring-1 dark:ring-blue-800">
                             {branch.code}
                           </span>
-                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                             {branch.zone}
                           </span>
                           {typeof branch.latitude === 'number' &&
                             typeof branch.longitude === 'number' && (
-                              <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-bold text-blue-700">
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-bold text-blue-700 dark:bg-blue-950/70 dark:text-blue-300">
                                 <MapPin className="h-3 w-3" /> GPS
                               </span>
                             )}
                         </div>
-                        <h3 className="mt-1 text-sm font-extrabold text-slate-900">
+                        <h3 className="mt-1 text-sm font-extrabold text-slate-900 dark:text-slate-100">
                           {branch.name}
                         </h3>
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-slate-500 dark:text-slate-400">
                           {branch.address || 'Sin dirección'} · {branch.contactName || 'Sin encargado'}
                         </p>
                       </div>
@@ -959,7 +1022,7 @@ export const App: React.FC<{
                       {branch.contactPhone && (
                         <a
                           href={`tel:${branch.contactPhone}`}
-                          className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-blue-700"
+                          className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-blue-700 dark:bg-slate-800 dark:text-blue-400"
                         >
                           <Phone className="h-3.5 w-3.5" />
                           Llamar
@@ -968,20 +1031,24 @@ export const App: React.FC<{
                     </div>
 
                     {/* Fechas clave */}
-                    <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs dark:bg-slate-800/60">
                       <div>
-                        <span className="block text-[11px] text-slate-500">Última Entrega:</span>
-                        <strong className="text-slate-800">
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                          Última Entrega:
+                        </span>
+                        <strong className="text-slate-800 dark:text-slate-100">
                           {branch.lastDeliveryDate ?? 'Sin entregas'}
                         </strong>
                       </div>
                       <div>
-                        <span className="block text-[11px] text-slate-500">
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
                           Último Levantamiento:
                         </span>
                         <strong
                           className={
-                            branch.lastAuditDate ? 'text-emerald-700' : 'text-amber-600'
+                            branch.lastAuditDate
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-amber-600 dark:text-amber-400'
                           }
                         >
                           {branch.lastAuditDate ?? 'Pendiente'}
@@ -994,7 +1061,7 @@ export const App: React.FC<{
                         {assignedEq.map((eq) => (
                           <span
                             key={eq.id}
-                            className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-900"
+                            className="rounded-md border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-900 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200"
                           >
                             {eq.name} ({eq.serialNumber})
                           </span>
@@ -1024,7 +1091,7 @@ export const App: React.FC<{
                             branchId: branch.id,
                           })
                         }
-                        className="flex items-center justify-center gap-1 rounded-xl bg-emerald-700 py-2 text-xs font-bold text-white"
+                        className="flex items-center justify-center gap-1 rounded-xl bg-emerald-700 py-2 text-xs font-bold text-white dark:bg-emerald-600"
                       >
                         <ClipboardCheck className="h-3.5 w-3.5" />
                         Levantar
@@ -1033,9 +1100,10 @@ export const App: React.FC<{
                         type="button"
                         onClick={() => {
                           setEditingBranch(branch);
+                          setNewBranchInitialCoords(null);
                           setIsBranchModalOpen(true);
                         }}
-                        className="rounded-xl border border-slate-300 py-2 text-xs font-bold text-slate-700"
+                        className="rounded-xl border border-slate-300 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         Editar
                       </button>
@@ -1048,7 +1116,7 @@ export const App: React.FC<{
                 <button
                   type="button"
                   onClick={() => setVisibleBranchLimit((n) => n + 50)}
-                  className="w-full rounded-xl border border-slate-300 bg-white py-3 text-xs font-bold text-blue-700"
+                  className="w-full rounded-xl border border-slate-300 bg-white py-3 text-xs font-bold text-blue-700 dark:border-slate-700 dark:bg-slate-900 dark:text-blue-400"
                 >
                   Mostrar más bancas ({filteredBranches.length - visibleBranchLimit} restantes)
                 </button>
@@ -1060,6 +1128,7 @@ export const App: React.FC<{
         {/* TAB 2.5: MAPA Y PLANIFICADOR DE RUTAS */}
         {activeTab === 'map' && routePlanner && (
           <BranchesMapTab
+            theme={resolvedTheme}
             snapshot={snapshot}
             routePlanner={routePlanner}
             onCreateBranchAtCoords={(coords) => {
@@ -1107,14 +1176,14 @@ export const App: React.FC<{
         {/* TAB 3: ALMACEN (CONSUMIBLES + EQUIPOS) */}
         {activeTab === 'warehouse' && (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-200 p-1">
+            <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-200 p-1 dark:bg-slate-800">
               <button
                 type="button"
                 onClick={() => setWarehouseView('consumables')}
                 className={`rounded-lg py-2 text-xs font-extrabold ${
                   warehouseView === 'consumables'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-blue-400'
+                    : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 Consumibles ({snapshot.consumables.length})
@@ -1124,8 +1193,8 @@ export const App: React.FC<{
                 onClick={() => setWarehouseView('equipments')}
                 className={`rounded-lg py-2 text-xs font-extrabold ${
                   warehouseView === 'equipments'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-950 dark:text-blue-400'
+                    : 'text-slate-600 dark:text-slate-400'
                 }`}
               >
                 Equipos / Seriales ({snapshot.equipments.length})
@@ -1145,7 +1214,7 @@ export const App: React.FC<{
                   <button
                     type="button"
                     onClick={() => setAuditModalConfig({ open: true, targetType: 'ALMACEN' })}
-                    className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white"
+                    className="flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3.5 py-2.5 text-xs font-bold text-white dark:bg-emerald-600"
                   >
                     <ClipboardCheck className="h-4 w-4" /> Levantamiento Almacén
                   </button>
@@ -1155,7 +1224,7 @@ export const App: React.FC<{
                       setEditingConsumable(undefined);
                       setIsConsumableModalOpen(true);
                     }}
-                    className="flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-800"
+                    className="flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                   >
                     <Plus className="h-4 w-4" /> Nuevo Artículo
                   </button>
@@ -1163,12 +1232,12 @@ export const App: React.FC<{
 
                 <div className="space-y-2">
                   {snapshot.consumables.length === 0 && (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
-                      <p className="text-sm font-bold text-slate-700">
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-900">
+                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
                         Almacén sin artículos todavía
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Pulsa "+ Nuevo Artículo" para registrar tus rollos, suministros o materiales.
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Pulsa &quot;+ Nuevo Artículo&quot; para registrar tus rollos, suministros o materiales.
                       </p>
                     </div>
                   )}
@@ -1177,24 +1246,26 @@ export const App: React.FC<{
                     return (
                       <div
                         key={item.id}
-                        className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5"
+                        className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
                       >
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700">
+                            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                               {item.code}
                             </span>
-                            <span className="text-xs text-slate-500">{item.category}</span>
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
+                              {item.category}
+                            </span>
                             {isLow && (
-                              <span className="rounded bg-red-100 px-2 py-0.5 text-[11px] font-extrabold text-red-700">
+                              <span className="rounded bg-red-100 px-2 py-0.5 text-[11px] font-extrabold text-red-700 dark:bg-red-950/70 dark:text-red-300">
                                 STOCK BAJO
                               </span>
                             )}
                           </div>
-                          <h3 className="mt-1 text-sm font-extrabold text-slate-900">
+                          <h3 className="mt-1 text-sm font-extrabold text-slate-900 dark:text-slate-100">
                             {item.name}
                           </h3>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
                             Mínimo: {item.minStock} {item.unit} · Total entregado a bancas:{' '}
                             {item.totalDelivered}
                           </p>
@@ -1203,19 +1274,23 @@ export const App: React.FC<{
                         <div className="text-right">
                           <p
                             className={`text-xl font-black ${
-                              isLow ? 'text-red-600' : 'text-emerald-700'
+                              isLow
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-emerald-700 dark:text-emerald-400'
                             }`}
                           >
                             {item.warehouseStock}
                           </p>
-                          <p className="text-[11px] text-slate-500">{item.unit}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {item.unit}
+                          </p>
                           <button
                             type="button"
                             onClick={() => {
                               setEditingConsumable(item);
                               setIsConsumableModalOpen(true);
                             }}
-                            className="mt-1 text-xs font-bold text-blue-600 underline"
+                            className="mt-1 text-xs font-bold text-blue-600 underline dark:text-blue-400"
                           >
                             Editar
                           </button>
@@ -1243,8 +1318,8 @@ export const App: React.FC<{
                         onClick={() => setEqFilter(key)}
                         className={`rounded-lg px-2.5 py-1.5 text-xs font-bold ${
                           eqFilter === key
-                            ? 'bg-[#0b1f3a] text-white'
-                            : 'border border-slate-300 bg-white text-slate-700'
+                            ? 'bg-[#0b1f3a] text-white dark:bg-blue-600'
+                            : 'border border-slate-300 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
                         }`}
                       >
                         {label}
@@ -1268,17 +1343,17 @@ export const App: React.FC<{
                   value={eqQuery}
                   onChange={(e) => setEqQuery(e.target.value)}
                   placeholder="Buscar equipo por serial, código, marca o banca..."
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
 
                 <div className="space-y-2">
                   {filteredEquipments.length === 0 && (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center">
-                      <p className="text-sm font-bold text-slate-700">
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-900">
+                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
                         Sin equipos registrados
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
-                        Pulsa "+ Nuevo Equipo" para registrar impresoras, celulares, routers o UPS con su serial.
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                        Pulsa &quot;+ Nuevo Equipo&quot; para registrar impresoras, celulares, routers o UPS con su serial.
                       </p>
                     </div>
                   )}
@@ -1287,32 +1362,32 @@ export const App: React.FC<{
                     return (
                       <div
                         key={eq.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900"
                       >
                         <div>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white">
+                            <span className="rounded bg-slate-800 px-2 py-0.5 text-xs font-bold text-white dark:bg-slate-700">
                               {eq.assetCode}
                             </span>
-                            <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-800">
+                            <span className="rounded bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-800 dark:bg-blue-950/70 dark:text-blue-300">
                               SN: {eq.serialNumber}
                             </span>
                             <span
                               className={`rounded px-2 py-0.5 text-[11px] font-extrabold ${
                                 eq.condition === 'OPERATIVO'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : 'bg-amber-100 text-amber-800'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
                               }`}
                             >
                               {eq.condition}
                             </span>
                           </div>
-                          <h3 className="mt-1 text-sm font-extrabold text-slate-900">
+                          <h3 className="mt-1 text-sm font-extrabold text-slate-900 dark:text-slate-100">
                             {eq.name} {eq.brandModel ? `· ${eq.brandModel}` : ''}
                           </h3>
-                          <p className="text-xs text-slate-600">
+                          <p className="text-xs text-slate-600 dark:text-slate-400">
                             Ubicación:{' '}
-                            <strong>
+                            <strong className="text-slate-800 dark:text-slate-200">
                               {eq.locationType === 'ALMACEN'
                                 ? 'Almacén Central'
                                 : `${assignedBranch?.code ?? ''} — ${assignedBranch?.name ?? ''}`}
@@ -1329,7 +1404,7 @@ export const App: React.FC<{
                             setEditingEquipment(eq);
                             setIsEquipmentModalOpen(true);
                           }}
-                          className="flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700"
+                          className="flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
                         >
                           <Wrench className="h-3.5 w-3.5" /> Editar
                         </button>
@@ -1346,37 +1421,37 @@ export const App: React.FC<{
         {activeTab === 'reports' && (
           <div className="space-y-4">
             {/* Bloque Excel */}
-            <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
-              <div className="flex items-center gap-2 text-emerald-800">
+            <section className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs dark:border-emerald-900/60 dark:bg-slate-900">
+              <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-400">
                 <FileSpreadsheet className="h-5 w-5" />
                 <h2 className="text-base font-extrabold">
                   Libro Maestro de Excel (.xlsx — 7 Hojas)
                 </h2>
               </div>
-              <p className="mt-1 text-xs text-slate-600">
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Incluye Resumen General, Inventario de Almacén, Equipos con Serial, Directorio de las{' '}
-                {snapshot.branches.length} Bancas e Historial completo de fechas de Entregas y Levantamientos.
+                {snapshot.branches.length} Bancas (con Latitud/Longitud) e Historial completo de fechas de Entregas y Levantamientos.
               </p>
 
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => handleExportExcel(false)}
-                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs"
+                  className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-500"
                 >
                   <Download className="h-4 w-4" /> Descargar Excel (.xlsx)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleExportExcel(true)}
-                  className="flex items-center gap-1.5 rounded-xl border border-emerald-600 px-3.5 py-2.5 text-xs font-bold text-emerald-800"
+                  className="flex items-center gap-1.5 rounded-xl border border-emerald-600 px-3.5 py-2.5 text-xs font-bold text-emerald-800 dark:border-emerald-500 dark:text-emerald-300"
                 >
                   <Share2 className="h-4 w-4" /> Compartir Excel
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800"
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-xs font-bold text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   <Upload className="h-4 w-4" /> Importar Excel (.xlsx)
                 </button>
@@ -1391,49 +1466,49 @@ export const App: React.FC<{
             </section>
 
             {/* Bloque Reporte General Word */}
-            <section className="rounded-2xl border border-blue-200 bg-white p-4 shadow-xs">
-              <div className="flex items-center gap-2 text-blue-900">
+            <section className="rounded-2xl border border-blue-200 bg-white p-4 shadow-xs dark:border-blue-900/60 dark:bg-slate-900">
+              <div className="flex items-center gap-2 text-blue-900 dark:text-blue-400">
                 <FileText className="h-5 w-5" />
                 <h2 className="text-base font-extrabold">
                   Reporte General en Word (.docx) con Toda la Información del Excel
                 </h2>
               </div>
-              <p className="mt-1 text-xs text-slate-600">
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400">
                 Genera un documento formal Word con el estado del almacén, equipos, las{' '}
                 {snapshot.branches.length} bancas y todas las fechas de entregas y levantamientos.
               </p>
 
               <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-400">
                     Desde Fecha (Opcional)
                   </label>
                   <input
                     type="date"
                     value={reportFromDate}
                     onChange={(e) => setReportFromDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-400">
                     Hasta Fecha (Opcional)
                   </label>
                   <input
                     type="date"
                     value={reportToDate}
                     onChange={(e) => setReportToDate(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                  <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-400">
                     Zona (Opcional)
                   </label>
                   <select
                     value={reportZone}
                     onChange={(e) => setReportZone(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-xs"
+                    className="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
                     <option value="">Todas las zonas</option>
                     {zones.map((z) => (
@@ -1449,14 +1524,14 @@ export const App: React.FC<{
                 <button
                   type="button"
                   onClick={() => handleDownloadGeneralWord(false)}
-                  className="flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-bold text-white"
+                  className="flex items-center gap-1.5 rounded-xl bg-blue-700 px-4 py-2.5 text-xs font-bold text-white hover:bg-blue-600 dark:bg-blue-600 dark:hover:bg-blue-500"
                 >
                   <Download className="h-4 w-4" /> Descargar Reporte General Word (.docx)
                 </button>
                 <button
                   type="button"
                   onClick={() => handleDownloadGeneralWord(true)}
-                  className="flex items-center gap-1.5 rounded-xl border border-blue-600 px-3.5 py-2.5 text-xs font-bold text-blue-800"
+                  className="flex items-center gap-1.5 rounded-xl border border-blue-600 px-3.5 py-2.5 text-xs font-bold text-blue-800 dark:border-blue-500 dark:text-blue-300"
                 >
                   <Share2 className="h-4 w-4" /> Compartir Word
                 </button>
@@ -1464,24 +1539,29 @@ export const App: React.FC<{
             </section>
 
             {/* Historial completo de Entregas -> Conduces Word */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h3 className="mb-2.5 text-sm font-extrabold text-slate-900">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <h3 className="mb-2.5 text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Conduces de Entrega a Bancas ({snapshot.deliveries.length})
               </h3>
               <div className="space-y-2">
+                {snapshot.deliveries.length === 0 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Sin entregas registradas todavía.
+                  </p>
+                )}
                 {snapshot.deliveries.map((del) => (
                   <div
                     key={del.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800 dark:bg-slate-800/40"
                   >
                     <div>
-                      <p className="text-xs font-extrabold text-blue-800">
+                      <p className="text-xs font-extrabold text-blue-800 dark:text-blue-400">
                         {del.date} · {del.folio}
                       </p>
-                      <p className="text-sm font-bold text-slate-900">
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {del.branchCode} — {del.branchName}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         {[
                           ...del.consumableLines.map((c) => `${c.quantity} ${c.itemName}`),
                           ...del.equipmentLines.map((e) => `${e.action} ${e.serialNumber}`),
@@ -1499,7 +1579,7 @@ export const App: React.FC<{
                       <button
                         type="button"
                         onClick={() => handleDownloadDeliveryWord(del.id, del.folio, true)}
-                        className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold text-slate-700"
+                        className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
                         aria-label="Compartir Conduce"
                       >
                         <Share2 className="h-3.5 w-3.5" />
@@ -1511,26 +1591,31 @@ export const App: React.FC<{
             </section>
 
             {/* Historial completo de Levantamientos -> Actas Word */}
-            <section className="rounded-2xl border border-slate-200 bg-white p-4">
-              <h3 className="mb-2.5 text-sm font-extrabold text-slate-900">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+              <h3 className="mb-2.5 text-sm font-extrabold text-slate-900 dark:text-slate-100">
                 Actas de Levantamiento en Bancas y Almacén ({snapshot.audits.length})
               </h3>
               <div className="space-y-2">
+                {snapshot.audits.length === 0 && (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Sin levantamientos registrados todavía.
+                  </p>
+                )}
                 {snapshot.audits.map((aud) => (
                   <div
                     key={aud.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-800 dark:bg-slate-800/40"
                   >
                     <div>
-                      <p className="text-xs font-extrabold text-emerald-800">
+                      <p className="text-xs font-extrabold text-emerald-800 dark:text-emerald-400">
                         {aud.date} · {aud.folio} · {aud.targetType}
                       </p>
-                      <p className="text-sm font-bold text-slate-900">
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-100">
                         {aud.targetType === 'ALMACEN'
                           ? 'Almacén Central'
                           : `${aud.branchCode} — ${aud.branchName}`}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         Auditor: {aud.auditedBy} · {aud.consumableChecks.length} consumibles,{' '}
                         {aud.equipmentChecks.length} equipos
                       </p>
@@ -1539,14 +1624,14 @@ export const App: React.FC<{
                       <button
                         type="button"
                         onClick={() => handleDownloadAuditWord(aud.id, aud.folio, false)}
-                        className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white"
+                        className="rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white dark:bg-emerald-600"
                       >
                         Acta Word (.docx)
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDownloadAuditWord(aud.id, aud.folio, true)}
-                        className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold text-slate-700"
+                        className="rounded-lg border border-slate-300 px-2.5 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:text-slate-200"
                         aria-label="Compartir Acta"
                       >
                         <Share2 className="h-3.5 w-3.5" />
@@ -1561,7 +1646,7 @@ export const App: React.FC<{
       </main>
 
       {/* Bottom Mobile Navigation Bar */}
-      <nav className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-xs">
+      <nav className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-xs dark:border-slate-800 dark:bg-slate-900/95">
         <div className="mx-auto grid max-w-4xl grid-cols-5">
           {(
             [
@@ -1579,7 +1664,9 @@ export const App: React.FC<{
                 type="button"
                 onClick={() => setActiveTab(key)}
                 className={`flex flex-col items-center justify-center py-2.5 text-xs font-bold transition ${
-                  active ? 'text-blue-700' : 'text-slate-500'
+                  active
+                    ? 'text-blue-700 dark:text-blue-400'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 <Icon className={`h-5 w-5 ${active ? 'stroke-[2.5]' : ''}`} />

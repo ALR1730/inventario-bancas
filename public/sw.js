@@ -1,4 +1,4 @@
-const CACHE_NAME = 'inv-bancas-offline-v4';
+const CACHE_NAME = 'inv-bancas-offline-v5';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
