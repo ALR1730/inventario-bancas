@@ -13,6 +13,8 @@ export const DOMAIN_LIMITS = {
   MAX_QUANTITY: 1_000_000,
   MAX_BRANCH_BULK_LINES: 2_000,
   MAX_UPLOAD_BYTES: 15 * 1024 * 1024,
+  MAX_ROUTE_STOPS: 100,
+  MAX_WAYPOINTS_PER_GMAPS_URL: 9,
 } as const;
 
 export type DomainErrorCode =
@@ -50,6 +52,8 @@ export interface Branch {
   isActive: boolean;
   lastDeliveryDate: string | null;
   lastAuditDate: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   notes: string;
 }
 
@@ -185,6 +189,8 @@ export interface WarehouseMetadata {
   name: string;
   lastAuditDate: string | null;
   lastEntryDate: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface InventorySnapshot {

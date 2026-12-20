@@ -83,6 +83,16 @@ function readCellNumber(cellValue: ExcelJS.CellValue, fallback = 0): number {
   return Number.isFinite(parsed) ? Math.trunc(parsed) : fallback;
 }
 
+function readCellOptionalFloat(cellValue: ExcelJS.CellValue): number | null {
+  if (typeof cellValue === 'number' && Number.isFinite(cellValue)) {
+    return cellValue;
+  }
+  const str = readCellString(cellValue);
+  if (!str) return null;
+  const parsed = Number(str);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function nullableDate(raw: string): string | null {
   const clean = raw.trim();
   if (!clean || clean === '-' || clean.toLowerCase() === 'pendiente' || clean.toLowerCase() === 'sin registros') {
@@ -148,6 +158,16 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
 
     const summaryRows: Array<[string, string, string | number]> = [
       ['WAREHOUSE_NAME', 'Nombre de Almacén', safeText(snapshot.warehouse.name)],
+      [
+        'WAREHOUSE_LATITUDE',
+        'Latitud Almacén Central',
+        typeof snapshot.warehouse.latitude === 'number' ? snapshot.warehouse.latitude : '',
+      ],
+      [
+        'WAREHOUSE_LONGITUDE',
+        'Longitud Almacén Central',
+        typeof snapshot.warehouse.longitude === 'number' ? snapshot.warehouse.longitude : '',
+      ],
       [
         'WAREHOUSE_LAST_AUDIT',
         'Fecha Último Levantamiento en Almacén',
@@ -290,6 +310,8 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
       { header: 'Equipos Asignados', key: 'equipmentCount', width: 18 },
       { header: 'Notas', key: 'notes', width: 34 },
       { header: 'ID Interno', key: 'id', width: 22 },
+      { header: 'Latitud', key: 'latitude', width: 14 },
+      { header: 'Longitud', key: 'longitude', width: 14 },
     ];
 
     for (const branch of snapshot.branches) {
@@ -306,6 +328,8 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
         equipmentCount: equipmentCountByBranch.get(branch.id) ?? 0,
         notes: safeText(branch.notes),
         id: safeText(branch.id),
+        latitude: typeof branch.latitude === 'number' ? branch.latitude : '',
+        longitude: typeof branch.longitude === 'number' ? branch.longitude : '',
       });
     }
     styleWorksheetHeader(branchesSheet);
@@ -548,6 +572,8 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
     let warehouseName = 'Almacén Central';
     let warehouseLastAuditDate: string | null = null;
     let warehouseLastEntryDate: string | null = null;
+    let warehouseLatitude: number | null = null;
+    let warehouseLongitude: number | null = null;
     let updatedAt = new Date().toISOString();
 
     const summarySheet = workbook.getWorksheet(EXCEL_SHEET_NAMES.SUMMARY);
@@ -556,6 +582,8 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
       const key = readCellString(row.getCell(1).value);
       const val = readCellString(row.getCell(3).value);
       if (key === 'WAREHOUSE_NAME' && val) warehouseName = val;
+      if (key === 'WAREHOUSE_LATITUDE') warehouseLatitude = readCellOptionalFloat(row.getCell(3).value);
+      if (key === 'WAREHOUSE_LONGITUDE') warehouseLongitude = readCellOptionalFloat(row.getCell(3).value);
       if (key === 'WAREHOUSE_LAST_AUDIT') warehouseLastAuditDate = nullableDate(val);
       if (key === 'WAREHOUSE_LAST_ENTRY') warehouseLastEntryDate = nullableDate(val);
       if (key === 'UPDATED_AT' && val) updatedAt = val;
@@ -564,6 +592,15 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
     // 2. Branches
     const branches: Branch[] = [];
     const branchByCode = new Map<string, Branch>();
+    const branchHeaderCols = new Map<string, number>();
+    branchesSheet.getRow(1).eachCell((cell, colNumber) => {
+      const headerLabel = readCellString(cell.value).toLowerCase();
+      if (headerLabel) {
+        branchHeaderCols.set(headerLabel, colNumber);
+      }
+    });
+    const latCol = branchHeaderCols.get('latitud') ?? 0;
+    const lngCol = branchHeaderCols.get('longitud') ?? 0;
 
     branchesSheet.eachRow((row, rowNumber) => {
       if (rowNumber === 1) return;
@@ -580,6 +617,15 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
       const lastAuditDate = nullableDate(readCellString(row.getCell(9).value));
       const notes = readCellString(row.getCell(11).value);
       const id = readCellString(row.getCell(12).value) || `branch-${code.toLowerCase()}`;
+      const rawLat = latCol > 0 ? readCellOptionalFloat(row.getCell(latCol).value) : null;
+      const rawLng = lngCol > 0 ? readCellOptionalFloat(row.getCell(lngCol).value) : null;
+      const hasValidCoords =
+        rawLat !== null &&
+        rawLng !== null &&
+        rawLat >= -90 &&
+        rawLat <= 90 &&
+        rawLng >= -180 &&
+        rawLng <= 180;
 
       const branch: Branch = {
         id,
@@ -592,6 +638,8 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
         isActive,
         lastDeliveryDate,
         lastAuditDate,
+        latitude: hasValidCoords ? rawLat : null,
+        longitude: hasValidCoords ? rawLng : null,
         notes,
       };
       branches.push(branch);
@@ -947,6 +995,8 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
         name: warehouseName,
         lastAuditDate: warehouseLastAuditDate,
         lastEntryDate: warehouseLastEntryDate,
+        latitude: warehouseLatitude,
+        longitude: warehouseLongitude,
       },
       branches,
       consumables,

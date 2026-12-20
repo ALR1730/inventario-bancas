@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { Crosshair, MapPin, X } from 'lucide-react';
 import type {
   RegisterWarehouseEntryInput,
   UpsertBranchInput,
@@ -13,6 +13,7 @@ import type {
   EquipmentCondition,
   LocationType,
 } from '../../domain/entities';
+import { parseCoordinatesFromText, type GeoPoint } from '../../domain/geo';
 
 export const WarehouseEntryModal: React.FC<{
   consumables: ConsumableItem[];
@@ -129,9 +130,10 @@ export const WarehouseEntryModal: React.FC<{
 
 export const BranchFormModal: React.FC<{
   initial?: Branch;
+  initialCoords?: GeoPoint | null;
   onSubmit: (input: UpsertBranchInput) => void;
   onClose: () => void;
-}> = ({ initial, onSubmit, onClose }) => {
+}> = ({ initial, initialCoords, onSubmit, onClose }) => {
   const [code, setCode] = useState(initial?.code ?? '');
   const [name, setName] = useState(initial?.name ?? '');
   const [zone, setZone] = useState(initial?.zone ?? 'Zona Centro');
@@ -139,11 +141,62 @@ export const BranchFormModal: React.FC<{
   const [contactName, setContactName] = useState(initial?.contactName ?? '');
   const [contactPhone, setContactPhone] = useState(initial?.contactPhone ?? '');
   const [notes, setNotes] = useState(initial?.notes ?? '');
+  const [locationInput, setLocationInput] = useState('');
+  const [latText, setLatText] = useState(
+    initial?.latitude != null
+      ? String(initial.latitude)
+      : initialCoords
+        ? String(initialCoords.latitude)
+        : ''
+  );
+  const [lngText, setLngText] = useState(
+    initial?.longitude != null
+      ? String(initial.longitude)
+      : initialCoords
+        ? String(initialCoords.longitude)
+        : ''
+  );
+  const [gpsBusy, setGpsBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const handleUseCurrentGps = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setErr('Tu dispositivo no soporta GPS en el navegador.');
+      return;
+    }
+    setErr(null);
+    setGpsBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLatText(pos.coords.latitude.toFixed(6));
+        setLngText(pos.coords.longitude.toFixed(6));
+        setLocationInput('');
+        setGpsBusy(false);
+      },
+      () => {
+        setErr('No se pudo leer el GPS. Verifica los permisos de ubicación.');
+        setGpsBusy(false);
+      },
+      { enableHighAccuracy: true, timeout: 10_000 }
+    );
+  };
+
+  const handleLocationInputChange = (val: string) => {
+    setLocationInput(val);
+    const parsed = parseCoordinatesFromText(val);
+    if (parsed) {
+      setLatText(parsed.latitude.toFixed(6));
+      setLngText(parsed.longitude.toFixed(6));
+      setErr(null);
+    }
+  };
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
+    setErr(null);
     try {
+      const hasLat = latText.trim().length > 0;
+      const hasLng = lngText.trim().length > 0;
       onSubmit({
         id: initial?.id,
         code,
@@ -152,6 +205,9 @@ export const BranchFormModal: React.FC<{
         address,
         contactName,
         contactPhone,
+        latitude: hasLat && hasLng ? Number(latText) : null,
+        longitude: hasLat && hasLng ? Number(lngText) : null,
+        locationInput: !hasLat && !hasLng && locationInput.trim() ? locationInput : undefined,
         notes,
       });
     } catch (error) {
@@ -161,14 +217,14 @@ export const BranchFormModal: React.FC<{
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4">
-      <div className="w-full max-w-md rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+      <div className="flex max-h-[92vh] w-full max-w-md flex-col rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         <div className="flex items-center justify-between bg-[#0b1f3a] px-4 py-3 text-white rounded-t-2xl">
           <h2 className="text-base font-bold">{initial ? 'Editar Banca' : 'Nueva Banca'}</h2>
           <button type="button" onClick={onClose} className="p-1">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <form onSubmit={handleSave} className="space-y-2.5 p-4">
+        <form onSubmit={handleSave} className="space-y-2.5 overflow-y-auto p-4">
           {err && <p className="rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-700">{err}</p>}
           <div className="grid grid-cols-2 gap-2">
             <input
@@ -213,6 +269,48 @@ export const BranchFormModal: React.FC<{
               className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
+
+          {/* Bloque de ubicación GPS / Google Maps */}
+          <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50/60 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1 text-xs font-extrabold text-blue-950">
+                <MapPin className="h-3.5 w-3.5 text-blue-600" /> Ubicación en Mapa (Opcional)
+              </span>
+              <button
+                type="button"
+                disabled={gpsBusy}
+                onClick={handleUseCurrentGps}
+                className="flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white disabled:opacity-50"
+              >
+                <Crosshair className="h-3 w-3" />
+                {gpsBusy ? 'Leyendo GPS...' : 'Usar mi GPS'}
+              </button>
+            </div>
+            <input
+              type="text"
+              value={locationInput}
+              onChange={(e) => handleLocationInputChange(e.target.value)}
+              placeholder="Pegar link de WhatsApp / Google Maps o lat, lng..."
+              className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs"
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={latText}
+                onChange={(e) => setLatText(e.target.value)}
+                placeholder="Latitud (ej. 18.4539)"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+              <input
+                type="text"
+                value={lngText}
+                onChange={(e) => setLngText(e.target.value)}
+                placeholder="Longitud (ej. -69.3086)"
+                className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+              />
+            </div>
+          </div>
+
           <textarea
             rows={2}
             value={notes}
@@ -262,7 +360,9 @@ export const BulkBranchesModal: React.FC<{
           <p className="text-xs text-slate-600">
             Copia y pega desde Excel o texto (una banca por línea, separada por tabulación o <code>|</code>):
             <br />
-            <strong>Código | Nombre | Zona | Dirección | Encargado | Teléfono</strong>
+            <strong>Código | Nombre | Zona | Dirección | Encargado | Teléfono | Latitud | Longitud</strong>
+            <br />
+            (Latitud y Longitud son opcionales; también puedes pegar un link de Google Maps en la 7ma columna).
           </p>
           <textarea
             rows={7}

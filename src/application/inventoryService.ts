@@ -18,7 +18,13 @@ import {
   type LocationType,
   type WarehouseEntryLine,
   type WarehouseEntryRecord,
+  type WarehouseMetadata,
 } from '../domain/entities';
+import {
+  parseCoordinatesFromText,
+  validateCoordinates,
+  type GeoPoint,
+} from '../domain/geo';
 import type {
   ExcelWorkbookPort,
   FileSecurityValidatorPort,
@@ -52,6 +58,9 @@ export interface UpsertBranchInput {
   contactName?: string;
   contactPhone?: string;
   isActive?: boolean;
+  latitude?: number | null;
+  longitude?: number | null;
+  locationInput?: string;
   notes?: string;
 }
 
@@ -272,6 +281,21 @@ export class InventoryService {
     return structuredClone(cloned);
   }
 
+  setWarehouseLocation(coords: GeoPoint | null): WarehouseMetadata {
+    const snap = this.getSnapshot();
+    if (coords === null) {
+      snap.warehouse.latitude = null;
+      snap.warehouse.longitude = null;
+    } else {
+      const valid = validateCoordinates(coords.latitude, coords.longitude);
+      snap.warehouse.latitude = valid.latitude;
+      snap.warehouse.longitude = valid.longitude;
+    }
+    snap.updatedAt = new Date().toISOString();
+    this.deps.repository.save(snap);
+    return structuredClone(snap.warehouse);
+  }
+
   getKpiSummary(_referenceDate?: string): InventoryKpiSummary {
     const snap = this.deps.repository.load();
     const activeBranches = snap.branches.filter((b) => b.isActive);
@@ -377,6 +401,35 @@ export class InventoryService {
       false
     );
 
+    let resolvedLatitude: number | null | undefined;
+    let resolvedLongitude: number | null | undefined;
+
+    if (input.locationInput !== undefined && input.locationInput.trim().length > 0) {
+      const parsed = parseCoordinatesFromText(input.locationInput);
+      if (!parsed) {
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          'No se pudieron extraer coordenadas válidas del enlace o texto ingresado.'
+        );
+      }
+      resolvedLatitude = parsed.latitude;
+      resolvedLongitude = parsed.longitude;
+    } else if (input.latitude !== undefined || input.longitude !== undefined) {
+      if (input.latitude === null && input.longitude === null) {
+        resolvedLatitude = null;
+        resolvedLongitude = null;
+      } else if (typeof input.latitude === 'number' && typeof input.longitude === 'number') {
+        const valid = validateCoordinates(input.latitude, input.longitude);
+        resolvedLatitude = valid.latitude;
+        resolvedLongitude = valid.longitude;
+      } else {
+        throw new DomainError(
+          'VALIDATION_ERROR',
+          'Debes proporcionar tanto latitud como longitud válidas.'
+        );
+      }
+    }
+
     const duplicate = snap.branches.find(
       (b) => b.code.toLowerCase() === code.toLowerCase() && b.id !== input.id
     );
@@ -397,6 +450,10 @@ export class InventoryService {
       existing.contactName = contactName;
       existing.contactPhone = contactPhone;
       existing.isActive = input.isActive ?? existing.isActive;
+      if (resolvedLatitude !== undefined) {
+        existing.latitude = resolvedLatitude;
+        existing.longitude = resolvedLongitude ?? null;
+      }
       existing.notes = notes;
       target = existing;
     } else {
@@ -411,6 +468,8 @@ export class InventoryService {
         isActive: input.isActive ?? true,
         lastDeliveryDate: null,
         lastAuditDate: null,
+        latitude: resolvedLatitude ?? null,
+        longitude: resolvedLongitude ?? null,
         notes,
       };
       snap.branches.push(target);
@@ -487,6 +546,22 @@ export class InventoryService {
         false
       );
 
+      let bulkLat: number | null = null;
+      let bulkLng: number | null = null;
+      const col7 = parts[6]?.trim() ?? '';
+      const col8 = parts[7]?.trim() ?? '';
+      if (col7 && col8) {
+        const valid = validateCoordinates(Number(col7), Number(col8));
+        bulkLat = valid.latitude;
+        bulkLng = valid.longitude;
+      } else if (col7) {
+        const parsed = parseCoordinatesFromText(col7);
+        if (parsed) {
+          bulkLat = parsed.latitude;
+          bulkLng = parsed.longitude;
+        }
+      }
+
       const existing = snap.branches.find((b) => b.code.toLowerCase() === code.toLowerCase());
       if (existing) {
         existing.name = name;
@@ -494,6 +569,10 @@ export class InventoryService {
         if (address) existing.address = address;
         if (contactName) existing.contactName = contactName;
         if (contactPhone) existing.contactPhone = contactPhone;
+        if (bulkLat !== null && bulkLng !== null) {
+          existing.latitude = bulkLat;
+          existing.longitude = bulkLng;
+        }
         existing.isActive = true;
         updated += 1;
       } else {
@@ -508,6 +587,8 @@ export class InventoryService {
           isActive: true,
           lastDeliveryDate: null,
           lastAuditDate: null,
+          latitude: bulkLat,
+          longitude: bulkLng,
           notes: '',
         });
         added += 1;

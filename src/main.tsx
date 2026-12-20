@@ -2,8 +2,10 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { AuthSyncService } from './application/authSyncService';
 import { InventoryService } from './application/inventoryService';
+import { RoutePlannerService } from './application/routePlannerService';
 import './index.css';
 import { ExcelJsWorkbookAdapter } from './infrastructure/excel/excelWorkbookAdapter';
+import { OsrmRoutingAdapter } from './infrastructure/routing/osrmRoutingAdapter';
 import { XlsxFileSecurityValidator } from './infrastructure/security/fileValidator';
 import { LocalInventoryRepository } from './infrastructure/storage/localInventoryRepository';
 import { LocalSyncMetadataRepository } from './infrastructure/storage/localSyncMetadataRepository';
@@ -28,6 +30,8 @@ const inventoryService = new InventoryService({
   fileValidator: new XlsxFileSecurityValidator(),
 });
 
+const routePlanner = new RoutePlannerService(new OsrmRoutingAdapter());
+
 let authSync: AuthSyncService | null = null;
 
 if (isSupabaseConfigured()) {
@@ -50,6 +54,6 @@ if ('serviceWorker' in navigator && window.location.protocol.startsWith('http'))
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App service={inventoryService} authSync={authSync} />
+    <App service={inventoryService} authSync={authSync} routePlanner={routePlanner} />
   </React.StrictMode>
 );

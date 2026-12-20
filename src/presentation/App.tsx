@@ -11,6 +11,8 @@ import {
   Home,
   Loader2,
   LogOut,
+  Map as MapIcon,
+  MapPin,
   Package,
   PackagePlus,
   Phone,
@@ -26,6 +28,7 @@ import {
 } from 'lucide-react';
 import type { AuthSyncService } from '../application/authSyncService';
 import type { InventoryService } from '../application/inventoryService';
+import type { RoutePlannerService } from '../application/routePlannerService';
 import type { AuthUser, SyncState } from '../domain/authEntities';
 import type {
   Branch,
@@ -33,8 +36,10 @@ import type {
   EquipmentAsset,
   LocationType,
 } from '../domain/entities';
+import type { GeoPoint } from '../domain/geo';
 import { AuditModal } from './components/AuditModal';
 import { AuthScreen } from './components/AuthScreen';
+import { BranchesMapTab } from './components/BranchesMapTab';
 import {
   BranchFormModal,
   BulkBranchesModal,
@@ -50,7 +55,7 @@ import {
   triggerBinaryDownload,
 } from './downloadHelper';
 
-type TabKey = 'home' | 'branches' | 'warehouse' | 'reports';
+type TabKey = 'home' | 'branches' | 'map' | 'warehouse' | 'reports';
 
 interface ToastBanner {
   message: string;
@@ -74,7 +79,8 @@ interface BeforeInstallPromptEvent extends Event {
 export const App: React.FC<{
   service: InventoryService;
   authSync?: AuthSyncService | null;
-}> = ({ service, authSync = null }) => {
+  routePlanner?: RoutePlannerService | null;
+}> = ({ service, authSync = null, routePlanner = null }) => {
   const [snapshot, setSnapshot] = useState(() => service.getSnapshot());
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authChecking, setAuthChecking] = useState(Boolean(authSync));
@@ -138,6 +144,7 @@ export const App: React.FC<{
   }>({ open: false, targetType: 'BANCA' });
   const [isWarehouseEntryOpen, setIsWarehouseEntryOpen] = useState(false);
   const [editingBranch, setEditingBranch] = useState<Branch | undefined>(undefined);
+  const [newBranchInitialCoords, setNewBranchInitialCoords] = useState<GeoPoint | null>(null);
   const [isBranchModalOpen, setIsBranchModalOpen] = useState(false);
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
   const [editingConsumable, setEditingConsumable] = useState<ConsumableItem | undefined>(undefined);
@@ -845,6 +852,7 @@ export const App: React.FC<{
                   type="button"
                   onClick={() => {
                     setEditingBranch(undefined);
+                    setNewBranchInitialCoords(null);
                     setIsBranchModalOpen(true);
                   }}
                   className="flex items-center gap-1 rounded-xl bg-[#0b1f3a] px-3 py-2 text-xs font-bold text-white"
@@ -933,6 +941,12 @@ export const App: React.FC<{
                           <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
                             {branch.zone}
                           </span>
+                          {typeof branch.latitude === 'number' &&
+                            typeof branch.longitude === 'number' && (
+                              <span className="inline-flex items-center gap-0.5 rounded-md bg-blue-50 px-1.5 py-0.5 text-[11px] font-bold text-blue-700">
+                                <MapPin className="h-3 w-3" /> GPS
+                              </span>
+                            )}
                         </div>
                         <h3 className="mt-1 text-sm font-extrabold text-slate-900">
                           {branch.name}
@@ -1041,6 +1055,53 @@ export const App: React.FC<{
               )}
             </div>
           </div>
+        )}
+
+        {/* TAB 2.5: MAPA Y PLANIFICADOR DE RUTAS */}
+        {activeTab === 'map' && routePlanner && (
+          <BranchesMapTab
+            snapshot={snapshot}
+            routePlanner={routePlanner}
+            onCreateBranchAtCoords={(coords) => {
+              setEditingBranch(undefined);
+              setNewBranchInitialCoords(coords);
+              setIsBranchModalOpen(true);
+            }}
+            onUpdateBranchCoords={(branch, coords) => {
+              service.upsertBranch({
+                id: branch.id,
+                code: branch.code,
+                name: branch.name,
+                zone: branch.zone,
+                address: branch.address,
+                contactName: branch.contactName,
+                contactPhone: branch.contactPhone,
+                isActive: branch.isActive,
+                latitude: coords.latitude,
+                longitude: coords.longitude,
+                notes: branch.notes,
+              });
+              markLocalChange();
+              refreshState();
+            }}
+            onUpdateWarehouseCoords={(coords) => {
+              service.setWarehouseLocation(coords);
+              markLocalChange();
+              refreshState();
+            }}
+            onEditBranch={(branch) => {
+              setEditingBranch(branch);
+              setNewBranchInitialCoords(null);
+              setIsBranchModalOpen(true);
+            }}
+            onOpenDelivery={(branchId) => {
+              setDeliveryTargetBranchId(branchId);
+              setIsDeliveryOpen(true);
+            }}
+            onOpenAudit={(branchId) => {
+              setAuditModalConfig({ open: true, targetType: 'BANCA', branchId });
+            }}
+          />
         )}
 
         {/* TAB 3: ALMACEN (CONSUMIBLES + EQUIPOS) */}
@@ -1501,13 +1562,14 @@ export const App: React.FC<{
 
       {/* Bottom Mobile Navigation Bar */}
       <nav className="fixed right-0 bottom-0 left-0 z-40 border-t border-slate-200 bg-white/95 backdrop-blur-xs">
-        <div className="mx-auto grid max-w-4xl grid-cols-4">
+        <div className="mx-auto grid max-w-4xl grid-cols-5">
           {(
             [
               ['home', 'Inicio', Home],
               ['branches', 'Bancas', Building2],
+              ['map', 'Mapa', MapIcon],
               ['warehouse', 'Almacén', Package],
-              ['reports', 'Excel / Word', FileText],
+              ['reports', 'Reportes', FileText],
             ] as const
           ).map(([key, label, Icon]) => {
             const active = activeTab === key;
@@ -1596,14 +1658,19 @@ export const App: React.FC<{
       {isBranchModalOpen && (
         <BranchFormModal
           initial={editingBranch}
+          initialCoords={newBranchInitialCoords}
           onSubmit={(input) => {
             const saved = service.upsertBranch(input);
             markLocalChange();
             refreshState();
             setIsBranchModalOpen(false);
+            setNewBranchInitialCoords(null);
             setToast({ message: `Banca ${saved.code} guardada.` });
           }}
-          onClose={() => setIsBranchModalOpen(false)}
+          onClose={() => {
+            setIsBranchModalOpen(false);
+            setNewBranchInitialCoords(null);
+          }}
         />
       )}
 

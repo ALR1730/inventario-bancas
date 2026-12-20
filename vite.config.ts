@@ -13,6 +13,7 @@ export default defineConfig({
           'vendor-react': ['react', 'react-dom'],
           'vendor-excel': ['exceljs'],
           'vendor-word': ['docx'],
+          'vendor-map': ['leaflet'],
         },
       },
     },

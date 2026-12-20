@@ -9,6 +9,7 @@ import type {
   DeliveryRecord,
   InventorySnapshot,
 } from './entities';
+import type { GeoPoint } from './geo';
 
 export interface InventoryRepositoryPort {
   load(): InventorySnapshot;
@@ -79,4 +80,15 @@ export interface SyncMetadataPort {
 export interface CloudInventoryPort {
   pullInventory(userId: string): Promise<CloudInventoryRecord | null>;
   pushInventory(userId: string, snapshot: InventorySnapshot): Promise<CloudInventoryRecord>;
+}
+
+export interface StreetRouteGeometry {
+  coordinates: Array<[number, number]>;
+  distanceKm: number;
+  durationMinutes: number;
+  isStreetLevel: boolean;
+}
+
+export interface StreetRoutingPort {
+  fetchStreetRoute(waypoints: GeoPoint[]): Promise<StreetRouteGeometry>;
 }
