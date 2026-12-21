@@ -22,47 +22,7 @@
   }
 }
 
-/* Leaflet controles y tooltips en modo oscuro sin destellos blancos */
+/* Mantener el lienzo del mapa Leaflet siempre en modo claro (OpenStreetMap) */
 html.dark .leaflet-container {
-  background-color: #0f172a;
-}
-
-html.dark .leaflet-bar {
-  border-color: #334155 !important;
-  box-shadow: 0 4px 12px rgba(2, 6, 23, 0.6) !important;
-}
-
-html.dark .leaflet-bar a,
-html.dark .leaflet-bar a:hover {
-  background-color: #1e293b;
-  color: #f1f5f9;
-  border-bottom-color: #334155;
-}
-
-html.dark .leaflet-bar a:hover {
-  background-color: #334155;
-}
-
-html.dark .leaflet-control-attribution {
-  background: rgba(15, 23, 42, 0.85) !important;
-  color: #94a3b8 !important;
-}
-
-html.dark .leaflet-control-attribution a {
-  color: #60a5fa !important;
-}
-
-html.dark .leaflet-tooltip {
-  background-color: #0f172a;
-  color: #f8fafc;
-  border-color: #334155;
-  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.55);
-}
-
-html.dark .leaflet-tooltip-top::before {
-  border-top-color: #0f172a;
-}
-
-html.dark .leaflet-tooltip-bottom::before {
-  border-bottom-color: #0f172a;
+  color-scheme: light;
 }

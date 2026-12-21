@@ -29,10 +29,8 @@ import {
   buildWazeNavigationUrl,
   type GeoPoint,
 } from '../../domain/geo';
-import type { ResolvedTheme } from '../themeHelper';
 
 interface BranchesMapTabProps {
-  theme: ResolvedTheme;
   snapshot: InventorySnapshot;
   routePlanner: RoutePlannerService;
   onCreateBranchAtCoords: (coords: GeoPoint) => void;
@@ -49,8 +47,7 @@ type OriginMode = 'gps' | 'warehouse' | 'first';
 const DEFAULT_RD_CENTER: [number, number] = [18.4539, -69.3086];
 const DEFAULT_RD_ZOOM = 12;
 
-const LIGHT_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-const DARK_TILE_URL = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
+const OSM_TILE_URL = 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
 
 function hasCoords(branch: Branch): branch is Branch & { latitude: number; longitude: number } {
   return (
@@ -105,7 +102,6 @@ function requestCurrentPosition(): Promise<GeoPoint> {
 }
 
 export const BranchesMapTab: React.FC<BranchesMapTabProps> = ({
-  theme,
   snapshot,
   routePlanner,
   onCreateBranchAtCoords,
@@ -135,7 +131,6 @@ export const BranchesMapTab: React.FC<BranchesMapTabProps> = ({
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.LayerGroup | null>(null);
   const hasFittedInitialBoundsRef = useRef(false);
@@ -223,6 +218,11 @@ export const BranchesMapTab: React.FC<BranchesMapTabProps> = ({
       zoomControl: true,
     });
 
+    L.tileLayer(OSM_TILE_URL, {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 19,
+    }).addTo(map);
+
     const markersLayer = L.layerGroup().addTo(map);
     const routeLayer = L.layerGroup().addTo(map);
 
@@ -260,30 +260,10 @@ export const BranchesMapTab: React.FC<BranchesMapTabProps> = ({
     return () => {
       map.remove();
       mapRef.current = null;
-      tileLayerRef.current = null;
       markersLayerRef.current = null;
       routeLayerRef.current = null;
     };
   }, []);
-
-  // Swap tile layer dynamically on light/dark theme change
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map) return;
-
-    if (tileLayerRef.current) {
-      map.removeLayer(tileLayerRef.current);
-    }
-
-    const nextTileLayer = L.tileLayer(theme === 'dark' ? DARK_TILE_URL : LIGHT_TILE_URL, {
-      attribution:
-        theme === 'dark' ? '&copy; OpenStreetMap &copy; CARTO' : '&copy; OpenStreetMap',
-      maxZoom: 19,
-    });
-    nextTileLayer.addTo(map);
-    nextTileLayer.bringToBack();
-    tileLayerRef.current = nextTileLayer;
-  }, [theme]);
 
   const toggleSelectBranch = (branchId: string) => {
     setPlannedRoute(null);
@@ -382,18 +362,14 @@ export const BranchesMapTab: React.FC<BranchesMapTabProps> = ({
     if (!plannedRoute || plannedRoute.polyline.length < 2) return;
 
     const line = L.polyline(plannedRoute.polyline, {
-      color: plannedRoute.isStreetLevel
-        ? theme === 'dark'
-          ? '#60a5fa'
-          : '#2563eb'
-        : '#38bdf8',
+      color: plannedRoute.isStreetLevel ? '#2563eb' : '#0284c7',
       weight: 5,
       opacity: 0.9,
       dashArray: plannedRoute.isStreetLevel ? undefined : '8 8',
     });
     line.addTo(routeLayer);
     map.fitBounds(line.getBounds(), { padding: [36, 36], maxZoom: 15 });
-  }, [plannedRoute, theme]);
+  }, [plannedRoute]);
 
   const handlePlanRoute = async (overrideIds?: string[], overrideOptimize?: boolean) => {
     const idsToPlan = overrideIds ?? selectedBranchIds;
@@ -690,15 +666,15 @@ export const BranchesMapTab: React.FC<BranchesMapTabProps> = ({
         </div>
       )}
 
-      {/* Contenedor del Mapa Leaflet */}
-      <div className="relative overflow-hidden rounded-2xl border border-slate-300 bg-slate-200 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      {/* Contenedor del Mapa Leaflet (siempre en modo claro con OpenStreetMap) */}
+      <div className="relative overflow-hidden rounded-2xl border border-slate-300 bg-slate-200 shadow-sm dark:border-slate-700">
         <div ref={mapContainerRef} className="z-10 h-[360px] w-full sm:h-[430px]" />
         <button
           type="button"
           onClick={() => void handleCenterOnMe()}
-          className="absolute right-3 bottom-3 z-[400] flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-slate-800 shadow-lg ring-1 ring-slate-300 dark:bg-slate-900 dark:text-slate-100 dark:ring-slate-700"
+          className="absolute right-3 bottom-3 z-[400] flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-extrabold text-slate-800 shadow-lg ring-1 ring-slate-300"
         >
-          <Crosshair className="h-4 w-4 text-blue-600 dark:text-blue-400" /> Mi GPS
+          <Crosshair className="h-4 w-4 text-blue-600" /> Mi GPS
         </button>
       </div>
 

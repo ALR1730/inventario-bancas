@@ -1128,7 +1128,6 @@ export const App: React.FC<{
         {/* TAB 2.5: MAPA Y PLANIFICADOR DE RUTAS */}
         {activeTab === 'map' && routePlanner && (
           <BranchesMapTab
-            theme={resolvedTheme}
             snapshot={snapshot}
             routePlanner={routePlanner}
             onCreateBranchAtCoords={(coords) => {
