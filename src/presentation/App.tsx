@@ -896,7 +896,7 @@ export const App: React.FC<{
           </div>
         )}
 
-        {/* TAB 2: BANCAS (+200) */}
+        {/* TAB 2: BANCAS */}
         {activeTab === 'branches' && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -909,7 +909,7 @@ export const App: React.FC<{
                   onClick={() => setIsBulkModalOpen(true)}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                 >
-                  Pegar Lista (+200)
+                  Pegar Lista
                 </button>
                 <button
                   type="button"
@@ -983,7 +983,7 @@ export const App: React.FC<{
                   </p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                     {snapshot.branches.length === 0
-                      ? 'Usa "Nueva Banca", "Pegar Lista (+200)" o importa tu Excel para comenzar.'
+                      ? 'Usa "Nueva Banca", "Pegar Lista" o importa tu Excel para comenzar.'
                       : 'Prueba limpiando la búsqueda o el filtro de zona.'}
                   </p>
                 </div>

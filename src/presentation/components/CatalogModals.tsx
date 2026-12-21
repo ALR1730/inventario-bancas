@@ -378,7 +378,7 @@ export const BulkBranchesModal: React.FC<{
     <div className={MODAL_BACKDROP}>
       <div className={`${MODAL_CARD} max-w-lg`}>
         <div className={MODAL_HEADER}>
-          <h2 className="text-base font-bold">Pegar Lista Masiva de Bancas (+200)</h2>
+          <h2 className="text-base font-bold">Pegar Lista Masiva de Bancas</h2>
           <button type="button" onClick={onClose} className="rounded-lg p-1 hover:bg-white/10">
             <X className="h-5 w-5" />
           </button>

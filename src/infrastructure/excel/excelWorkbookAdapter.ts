@@ -285,7 +285,7 @@ export class ExcelJsWorkbookAdapter implements ExcelWorkbookPort {
     styleWorksheetHeader(equipmentSheet);
     applyRowStriping(equipmentSheet);
 
-    // 4. Directorio_Bancas (+200 bancas)
+    // 4. Directorio_Bancas
     const equipmentCountByBranch = new Map<string, number>();
     for (const eq of snapshot.equipments) {
       if (eq.locationType === 'BANCA' && eq.branchId) {
